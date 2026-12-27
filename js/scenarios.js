@@ -1016,7 +1016,7 @@
         cumBytes += f.dataLen;
         const isLast = idx === fragments.length - 1;
         const isSingle = fragments.length === 1;
-        const phase = isLast ? 2 : 1;
+        const phase = isSingle ? 1 : isLast ? 2 : 1;
         const phaseColor = isLast ? "#34d399" : "#fbbf24";
         const markerId = isLast ? "arr-green" : "arr-amber";
         const flagClass = isLast ? "flag-ack" : "flag-origin";
@@ -1269,6 +1269,7 @@
             ? `ICMP Type 3 Code 3 (Port Unreachable) → Traceroute Complete (4 Hops)!`
             : `ICMP Type 11 Code 0 from ${sp.targetIpStr} · RTT ${sp.rtt}`
         };
+        if (sp.isBlocked) replyFrame.dropAt = 0.22;
         hops.push(replyFrame);
       });
 
@@ -1447,6 +1448,8 @@
         const firstIdx = rounds.findIndex(h => h.phase === pd.idx);
         if (firstIdx !== -1) phases.push({ label: pd.label, startHop: firstIdx, color: pd.color, phaseId: pd.idx });
       }
+      // Keep timeline markers & jump pills strictly chronological even if RTO precedes 3 Dup ACKs
+      phases.sort((a, b) => a.startHop - b.startHop);
       // Remap phase indices on hops so phase pill highlighting stays 1:1
       rounds.forEach(h => {
         const mapped = phases.findIndex(p => p.phaseId === h.phase);

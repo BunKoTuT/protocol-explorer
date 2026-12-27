@@ -149,6 +149,12 @@ function verifyL4Checksum(bytes) {
 
   const fragNoSplit = Scenarios.buildIpv4FragProtocol({ origSize: 1500, mtu: 1500 });
   assert(fragNoSplit.hops.length === 2, "1500B / MTU 1500 requires no fragmentation (2 steps)");
+  assert(fragNoSplit.hops.every(h => h.phase >= 0 && h.phase < fragNoSplit.phases.length), "1500B / MTU 1500 hop phase indices must stay within phases array");
+
+  const ccRtoFirst = Scenarios.buildTcpCongestionProtocol({ algo: "reno", initSsthresh: 8, dupRound: 10, rtoRound: 5, totalRounds: 14 });
+  for (let i = 1; i < ccRtoFirst.phases.length; i++) {
+    assert(ccRtoFirst.phases[i].startHop >= ccRtoFirst.phases[i - 1].startHop, "TCP CC phases must remain chronologically sorted even when RTO precedes 3 Dup ACKs");
+  }
 
   const trNorm = Scenarios.buildTracerouteProtocol({ firewallHop2: false });
   assert(trNorm.hops.length === 8, "Traceroute normal path has 8 steps (4 probe/reply pairs)");
@@ -174,10 +180,12 @@ function verifyL4Checksum(bytes) {
     assert(Array.isArray(proto.hops) && proto.hops.length > 0, `${id} must have >= 1 hop`);
     for (const hop of proto.hops) {
       totalFrames++;
+      assert(hop.phase >= 0 && hop.phase < proto.phases.length, `${id}#${hop.id} phase ${hop.phase} must be within 0..${proto.phases.length - 1}`);
       const et = (hop.bytes[12] << 8) | hop.bytes[13];
       assert(et === 0x0800 || et === 0x0806, `${id}#${hop.id} EtherType must be 0x0800 (IPv4) or 0x0806 (ARP)`);
       if (et === 0x0800) {
         assert(hop.bytes[14] === 0x45, `${id}#${hop.id} IPv4 Version/IHL must be 0x45`);
+        assert(((hop.bytes[16] << 8) | hop.bytes[17]) === hop.bytes.length - 14, `${id}#${hop.id} IPv4 Total Length must match frame wire length`);
         assert(verifyIpv4Checksum(hop.bytes), `${id}#${hop.id} IPv4 checksum must be valid`);
         if (!hop.corrupted) {
           assert(verifyL4Checksum(hop.bytes), `${id}#${hop.id} L4 checksum must be valid`);

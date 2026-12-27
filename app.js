@@ -1191,7 +1191,8 @@
 
       // 3. Move traveling packet pill (stops mid-link if dropped, or fails checksum at server if corrupted)
       const totalLen = activePath.getTotalLength();
-      const travelP = hop.dropped ? Math.min(state.progress, 0.55) : hop.corrupted ? Math.min(state.progress, 0.9) : state.progress;
+      const dropAt = hop.dropAt || 0.55;
+      const travelP = hop.dropped ? Math.min(state.progress, dropAt) : hop.corrupted ? Math.min(state.progress, 0.9) : state.progress;
       const pt = activePath.getPointAtLength(totalLen * travelP);
       el.packetSprite.setAttribute("transform", `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})`);
       el.packetPillBg.setAttribute("fill", hop.phaseColor);
@@ -1200,8 +1201,8 @@
       el.packetPillBg.setAttribute("x", (-pillW / 2).toFixed(1));
       el.packetPillBg.setAttribute("width", pillW.toFixed(1));
 
-      if (hop.dropped && state.progress >= 0.52) {
-        const dropPt = activePath.getPointAtLength(totalLen * 0.55);
+      if (hop.dropped && state.progress >= Math.max(0.18, dropAt - 0.03)) {
+        const dropPt = activePath.getPointAtLength(totalLen * dropAt);
         el.dropMarker.setAttribute("transform", `translate(${dropPt.x.toFixed(2)}, ${dropPt.y.toFixed(2)})`);
         el.dropMarkerText.textContent = hop.dropReason || "DROPPED (LOST)";
         el.dropMarker.style.display = "block";
@@ -1313,12 +1314,13 @@
         const y = 48 + idx * rowH;
         const x1 = cols[hop.fromCol].x + (hop.toCol > hop.fromCol ? 4 : -4);
         const x2Full = cols[hop.toCol].x + (hop.toCol > hop.fromCol ? -6 : 6);
-        const targetRatio = hop.dropped ? 0.55 : 1;
+        const dropAt = hop.dropAt || 0.55;
+        const targetRatio = hop.dropped ? dropAt : 1;
         const x2 = x1 + (x2Full - x1) * Math.min(p, targetRatio);
-        const midX = hop.dropped ? (x1 + (x1 + (x2Full - x1) * 0.55)) / 2 : (cols[hop.fromCol].x + cols[hop.toCol].x) / 2;
+        const midX = hop.dropped ? (x1 + (x1 + (x2Full - x1) * dropAt)) / 2 : (cols[hop.fromCol].x + cols[hop.toCol].x) / 2;
 
         const isSel = idx === state.selectedHopIndex;
-        const showCross = (hop.dropped && p >= 0.52) || (hop.corrupted && p >= 0.85);
+        const showCross = (hop.dropped && p >= Math.max(0.18, dropAt - 0.03)) || (hop.corrupted && p >= 0.85);
         const dropCross = showCross
           ? `<line x1="${(x2 - 4.5).toFixed(1)}" y1="${y - 4.5}" x2="${(x2 + 4.5).toFixed(1)}" y2="${y + 4.5}" stroke="#f43f5e" stroke-width="2.4" stroke-linecap="round" />
              <line x1="${(x2 + 4.5).toFixed(1)}" y1="${y - 4.5}" x2="${(x2 - 4.5).toFixed(1)}" y2="${y + 4.5}" stroke="#f43f5e" stroke-width="2.4" stroke-linecap="round" />`
@@ -1461,7 +1463,9 @@
       el.checksumLiveBadge.hidden = !showBadge;
       if (showBadge) {
         el.checksumLiveBadge.className = `panel-badge ${allValid ? "badge-ok" : "badge-err"}`;
-        el.checksumLiveBadge.textContent = allValid
+        el.checksumLiveBadge.textContent = live.isL2Only
+          ? `✓ L2 ARP (Protected by Eth FCS)`
+          : allValid
           ? `✓ ${live.l4Proto} Checksum Valid`
           : `✕ ${!live.ipValid ? "IPv4" : live.l4Proto} Checksum MISMATCH`;
       }
@@ -1568,7 +1572,9 @@
           const first = idxs[0];
           const origBin = hop.bytes[first].toString(2).padStart(8, "0");
           const curBin = live.bytes[first].toString(2).padStart(8, "0");
-          const chkMsg = !live.ipValid
+          const chkMsg = live.isL2Only
+            ? `ARP (EtherType 0x0806) is a pure Layer 2 frame with no IPv4/TCP/UDP checksum — bit errors are caught by the 4-byte Ethernet FCS trailer at the NIC!`
+            : !live.ipValid
             ? `IPv4 Header Checksum FAILS (Header 0x${toHex(live.ipStored, 4)} ≠ Recalc 0x${toHex(live.ipRecalc, 4)}) → Router drops packet!`
             : !live.l4Valid
             ? `${live.l4Proto} Checksum FAILS (Header 0x${toHex(live.l4Stored, 4)} ≠ Recalc 0x${toHex(live.l4Recalc, 4)}) → Receiver silently discards!`
@@ -1599,7 +1605,7 @@
       const fieldRow = el.decodePane.querySelector(`.field-row[data-start="${field.range[0]}"][data-end="${field.range[1]}"]`);
       if (fieldRow) {
         fieldRow.classList.add("highlighted");
-        if (shouldScrollTree) fieldRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        if (shouldScrollTree) scrollChildIntoContainer(el.decodePane, fieldRow, 0);
       }
 
       for (let i = field.range[0]; i <= field.range[1]; i++) {
@@ -1657,6 +1663,8 @@
         state.hopIndex = 0;
         state.progress = 0;
         state.selectedHopIndex = 0;
+        state.lockedRange = null;
+        state.flippedBytes = {};
         renderInspector();
       }
       state.isPlaying = !state.isPlaying;
