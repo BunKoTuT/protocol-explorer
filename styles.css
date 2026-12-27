@@ -993,6 +993,22 @@ kbd {
   padding: 1px 5px; border-radius: 4px;
   background: rgba(30, 41, 59, 0.8); color: #fde68a;
 }
+.guide-jump {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 7px; border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  font-family: var(--font-mono); font-size: 10.8px; font-weight: 700;
+  cursor: pointer; vertical-align: baseline;
+  transition: all 0.15s ease;
+}
+.guide-jump:hover {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: #38bdf8;
+  color: #fff;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+}
 
 .lab-controls {
   padding: 10px 16px;

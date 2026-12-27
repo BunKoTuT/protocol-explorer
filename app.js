@@ -2038,8 +2038,8 @@
       "url-journey": {
         what: "Traces the classic systems-interview journey of typing https://example.com/ across all 5 OSI/TCP-IP stages: L2 ARP → L7 DNS → L3 NAT + L4 TCP → TLS 1.3 → HTTPS 200 OK.",
         steps: [
-          "Press <strong>▶ Play</strong> (or <code>→</code>) and watch the right-hand <strong>5-Stage Checklist</strong> tick off each layer in real time.",
-          "Jump to <strong>Step 6 (NAT + SYN)</strong> and inspect IPv4 <code>Source IP</code> &amp; <code>TCP Checksum</code> — notice how Source NAT forces checksum recalculation.",
+          "Press <strong>▶ Play</strong> (or <code>→</code>) and watch the right-hand <strong>5-Stage Checklist</strong> tick off each layer across all 12 steps.",
+          "Click <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"5\">↗ Step 6 (NAT + SYN)</button> (inside Stage 3) and inspect IPv4 <code>Source IP</code> &amp; <code>TCP Checksum</code> — notice how Source NAT forces checksum recalculation.",
           "Click <strong>⬇ .pcap</strong> (or press <code>E</code>) to download the full 12-frame capture and inspect every layer in Wireshark."
         ],
         takeaway: "Key insight: A single page load coordinates L2 (ARP), L3 (NAT/IPv4), L4 (TCP), Security (TLS 1.3), and L7 (DNS + HTTP) in strict sequence."
@@ -2047,18 +2047,18 @@
       "l2-arp": {
         what: "Demonstrates RFC 826 ARP (EtherType 0x0806) bridging L3 IP addresses to L2 Ethernet MAC addresses on a local LAN.",
         steps: [
-          "Step from <strong>Step 1 → Step 4</strong> to compare the Broadcast Request (<code>FF:FF:FF:FF:FF:FF</code>) with the Unicast Reply.",
+          "Compare <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"0\">↗ Step 1 (Broadcast)</button> with <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"3\">↗ Step 4 (Unicast Reply)</button> to see <code>FF:FF:FF:FF:FF:FF</code> vs direct MAC reply.",
           "Check the <strong>Packet Inspector</strong> on Step 1: notice the frame is exactly 42 bytes with <code>EtherType 0x0806</code> (no IPv4 header!).",
-          "Advance to <strong>Step 5</strong> to see the cached MAC unlock the queued IPv4 packet (<code>0x0800</code>)."
+          "Jump to <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"4\">↗ Step 5 (IPv4 Unblocked)</button> to see the cached MAC unlock the queued IPv4 packet (<code>0x0800</code>)."
         ],
         takeaway: "Key insight: ARP Request is broadcast to everyone on the LAN, while ARP Reply is unicast directly back to the requester."
       },
       "l2-dhcp": {
         what: "Walks through the 4-step DHCP DORA lease process (Discover → Offer → Request → ACK) over UDP ports 68 ↔ 67.",
         steps: [
-          "Click <strong>Step 1 (Discover)</strong> and check IPv4 addresses: <code>0.0.0.0 → 255.255.255.255</code> because the client has no IP yet.",
-          "Watch the right-hand <strong>Client Interface Lease Table</strong> fill in IP, Subnet Mask, Gateway, DNS, and TTL by Step 4.",
-          "Notice why <strong>Step 3 (Request)</strong> is still broadcast: it notifies any other DHCP servers that their offers were declined."
+          "Open <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"0\">↗ Step 1 (Discover)</button> and check IPv4 addresses: <code>0.0.0.0 → 255.255.255.255</code> because the client has no IP yet.",
+          "Watch the right-hand <strong>Client Interface Lease Table</strong> fill in IP, Subnet Mask, Gateway, DNS, and TTL by <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"3\">↗ Step 4 (ACK)</button>.",
+          "Inspect <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"2\">↗ Step 3 (Request)</button> to see why it is still broadcast: it informs any other DHCP servers that their offers were declined."
         ],
         takeaway: "Key insight: DHCP uses UDP broadcast bootstrapping (68↔67) so a brand-new host can configure its entire L3 stack automatically."
       },
@@ -2128,7 +2128,7 @@
       "tcp-handshake": {
         what: "Byte-accurate TCP 3-Way Handshake (SYN → SYN-ACK → ACK) across a NAT Router and Internet transit hops.",
         steps: [
-          "Compare <strong>Hop 1 (LAN)</strong> vs <strong>Hop 2 (WAN)</strong> in the Packet Inspector to see NAT rewrite <code>Src IP</code>, decrement <code>TTL</code>, and update both checksums.",
+          "Compare <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"0\">↗ Hop 1 (LAN)</button> vs <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"1\">↗ Hop 2 (NAT WAN)</button> in the Packet Inspector to see NAT rewrite <code>Src IP</code>, decrement <code>TTL</code>, and update both checksums.",
           "Watch the Client &amp; Server state badges transition: <code>CLOSED → SYN_SENT → ESTABLISHED</code> and <code>LISTEN → SYN_RCVD → ESTABLISHED</code>.",
           "Turn on <strong>⚡ Bit-Flip Lab</strong> and click any byte ≥ 14 to see IPv4 or TCP checksum validation fail immediately."
         ],
@@ -2146,9 +2146,9 @@
       "tcp-retransmit": {
         what: "Shows TCP reliable delivery when a data segment is lost due to network congestion and recovered via RTO retransmission.",
         steps: [
-          "Jump to <strong>Packet #2 Lost</strong> (Hop 9) to see the congestion drop mid-transit on the Internet backbone.",
-          "Advance to <strong>RTO Retransmit</strong> (Hop 10): notice the exact same <code>Seq=1013</code> is resent after timeout.",
-          "Inspect the final <code>Ack=1025</code> to confirm cumulative acknowledgment of all delivered bytes."
+          "Jump to <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"8\">↗ Hop 9 (Packet #2 Lost)</button> to see the congestion drop mid-transit on the Internet backbone.",
+          "Advance to <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"9\">↗ Hop 10 (RTO Retransmit)</button>: notice the exact same <code>Seq=1013</code> is resent after timeout.",
+          "Inspect the final <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"14\">↗ Hop 15 (Ack=1025)</button> to confirm cumulative acknowledgment of all delivered bytes."
         ],
         takeaway: "Key insight: TCP guarantees ordered, lossless byte delivery by pairing sequence numbers, cumulative ACKs, and retransmission timers."
       },
@@ -2182,7 +2182,7 @@
       "udp-corrupt": {
         what: "Interactive Bit-Flip Checksum lab showing how a 1-bit wire flip (1010₂ → 1001₂) breaks the RFC 1071 UDP checksum and causes silent discard.",
         steps: [
-          "Jump to <strong>Hop 6 (Flip 1010→1001)</strong> and inspect the red <code>Corrupted</code> pills in both UDP Checksum and Binary Word #2.",
+          "Jump to <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"5\">↗ Hop 6 (Flip 1010→1001)</button> and inspect the red <code>Corrupted</code> pills in both UDP Checksum and Binary Word #2.",
           "Click <strong>⚡ Bit-Flip Lab</strong> in the Packet Inspector and flip any byte yourself — watch the live checksum badge switch between Valid and MISMATCH!",
           "Export <strong>⬇ .pcap</strong> with your live bit-flip active and open it in Wireshark to see Wireshark flag <code>[BAD CHECKSUM]</code>."
         ],
@@ -2569,6 +2569,13 @@
       setLabGuideOpen(guideOpen, false);
       el.btnLabGuide.addEventListener("click", toggleLabGuide);
       el.btnGuideClose.addEventListener("click", () => setLabGuideOpen(false, true));
+      el.guideStepsList.addEventListener("click", e => {
+        const jumpBtn = e.target.closest("[data-jump-hop]");
+        if (!jumpBtn) return;
+        const hops = getHops();
+        const idx = Math.max(0, Math.min(hops.length - 1, parseInt(jumpBtn.dataset.jumpHop, 10) || 0));
+        selectHopAndPause(idx, 1);
+      });
 
       window.addEventListener("hashchange", () => {
         const id = decodeURIComponent(location.hash.slice(1));
