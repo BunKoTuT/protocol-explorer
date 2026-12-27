@@ -14,9 +14,17 @@ jobs:
         with:
           node-version: 20
       - name: JavaScript syntax check
-        run: node --check pcap.js && node --check routing.js && node --check app.js
-      - name: Run PCAP & L3 Routing unit tests
-        run: node test_pcap.js && node test_routing.js
+        run: |
+          node --check js/wire.js
+          node --check js/pcap.js
+          node --check js/routing.js
+          node --check js/scenarios.js
+          node --check app.js
+      - name: Run unit test suites (Wire, PCAP & L3 Routing)
+        run: |
+          node tests/test_wire.js
+          node tests/test_pcap.js
+          node tests/test_routing.js
       - name: Verify every DOM id used by app.js exists in index.html
         run: |
           missing=0

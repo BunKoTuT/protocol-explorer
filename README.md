@@ -13,7 +13,7 @@
 
 ## ✨ Features
 
-- **15 interactive scenarios** across Network Control Plane (L3), Transport (L4), and Application (L7) layers in a searchable sidebar
+- **17 interactive scenarios** across Network Control Plane (L3), Transport & Security (L4/TLS 1.3), and Application (L7) layers in a searchable sidebar
 - **Interactive L3 Routing Control Plane Labs:**
   - **OSPF Link-State (Dijkstra SPF):** choose any source router (`u..z`) or simulate link congestion / link failure (`(x,y)=12`, `(u,x)` down) and watch the SPT & Forwarding Table recompute live
   - **RIP Distance-Vector (Bellman-Ford):** toggle **Standard RIP (Count-to-Infinity routing loop!)** vs **Poisoned Reverse (instant 3-step convergence)** over real UDP/520 updates
@@ -30,7 +30,7 @@
 | Layer | Topic | Scenarios |
 |---|---|---|
 | **L3 Control Plane** | Routing Algorithms | **OSPF Link-State & Dijkstra SPF (Interactive)** · **RIP Distance-Vector & Poisoned Reverse (Interactive)** · **BGP Path-Vector & Policy (Interactive)** |
-| **L4 Transport** | TCP & UDP | **TCP Congestion Control Lab (Tahoe vs Reno · Interactive)** · TCP 3-Way Handshake · TCP Loss & Retransmission · UDP Datagram Exchange · UDP Best-Effort Stream (Loss) · **UDP Checksum Bit-Flip Lab** |
+| **L4 Transport & TLS** | TCP, TLS 1.3 & UDP | **TCP Congestion Control Lab (Tahoe vs Reno · Interactive)** · TCP 3-Way Handshake · **TCP 4-Way Teardown (`FIN` / `TIME_WAIT`)** · TCP Loss & Retransmission · **TLS 1.3 Handshake (1-RTT · X25519)** · UDP Datagram Exchange · UDP Best-Effort Stream (Loss) · **UDP Checksum Bit-Flip Lab** |
 | **L7 DNS** | Name Resolution | Iterated Query · Recursive Query (Host → Local → Root → TLD → Authoritative) |
 | **L7 Web Cache** | Local Proxies | Explicit Proxy HIT / MISS · Transparent (Intercepting) Proxy HIT / MISS |
 
@@ -46,13 +46,20 @@ python3 -m http.server 8000
 ## 🗂️ Project structure
 
 ```
-index.html       # layout, interactive lab controls, topology & chart SVGs, guide modal
-styles.css       # design tokens, glassmorphic dark theme, lab controls, responsive rules
-pcap.js          # zero-dependency standard libpcap (.pcap) binary encoder (Wireshark-compatible)
-routing.js       # L3 Control Plane algorithms: OSPF Dijkstra SPF, RIP Poisoned Reverse, BGP Policy
-app.js           # wire-format builders → interactive labs & scenarios → renderers → UX layer
-test_pcap.js     # 17 unit tests verifying PCAP global/packet headers & byte integrity
-test_routing.js  # 18 unit tests verifying OSPF SPF, RIP loop/poisoning, and BGP decision rules
+protocol-explorer/
+├── index.html             # layout, lab controls, topology & chart SVGs, guide modal
+├── styles.css             # design tokens, glassmorphic dark theme, lab controls, responsive rules
+├── app.js                 # state store, SVG renderers, Bit-Flip Inspector & UX controller
+├── js/
+│   ├── wire.js            # Ethernet/IPv4/TCP/UDP/DNS/HTTP binary encoders & RFC 1071 checksums
+│   ├── pcap.js            # zero-dependency standard libpcap (.pcap) binary encoder (Wireshark)
+│   ├── routing.js         # L3 Control Plane algorithms: OSPF Dijkstra, RIP Poisoned Reverse, BGP
+│   └── scenarios.js       # all 17 protocol scenarios & interactive lab builders
+├── tests/
+│   ├── test_wire.js       # RFC 1071 checksum, DNS encoding, bit-flip & all-17-scenario frame sweep
+│   ├── test_pcap.js       # PCAP global/packet header, microsecond rollover & end-to-end tests
+│   └── test_routing.js    # OSPF SPF, RIP Count-to-Infinity vs Poisoned Reverse & BGP policy tests
+└── .github/workflows/ci.yml
 ```
 
 ## 🧠 What I learned

@@ -1,11 +1,11 @@
 /* =============================================================================
-   Unit Tests for Protocol Explorer L3 Control Plane Algorithms (OSPF, RIP, BGP)
-   Runs under both Node.js (`node test_routing.js`) and macOS JSC (`jsc test_routing.js`)
+   Unit Tests for Protocol Explorer L3 Control Plane Algorithms (js/routing.js)
+   Runs under both Node.js (`node tests/test_routing.js`) and macOS JSC (`jsc tests/test_routing.js`)
    ============================================================================= */
 if (typeof load === "function") {
-  load("routing.js");
+  load("js/routing.js");
 } else if (typeof require === "function") {
-  globalThis.RoutingEngine = require("./routing.js");
+  globalThis.RoutingEngine = require("../js/routing.js");
 }
 
 let passed = 0;
@@ -14,7 +14,7 @@ function assert(cond, msg) {
   passed++;
 }
 
-// 1. OSPF Dijkstra SPF on Classic 6-router Kurose & Ross graph from source 'u'
+// 1. OSPF Dijkstra SPF on Classic 6-router graph from source 'u'
 {
   const res = RoutingEngine.computeOspfSteps({ source: "u", preset: "classic" });
   const finalStep = res.steps[res.steps.length - 1];
@@ -29,7 +29,7 @@ function assert(cond, msg) {
   assert(zRow.nextHop === "x" && zRow.cost === 4, "u reaches z via next-hop x with cost 4");
 }
 
-// 2. OSPF Link Congestion shifts optimal path to z through v->w->y->z
+// 2. OSPF Link Congestion shifts optimal path to z
 {
   const res = RoutingEngine.computeOspfSteps({ source: "u", preset: "congested" });
   const finalStep = res.steps[res.steps.length - 1];
