@@ -62,6 +62,12 @@
 
       topologyTitle: document.getElementById("topology-title"),
       topologyHopBadge: document.getElementById("topology-hop-badge"),
+      btnLabGuide: document.getElementById("btn-lab-guide"),
+      labGuidePanel: document.getElementById("lab-guide-panel"),
+      btnGuideClose: document.getElementById("btn-guide-close"),
+      guideWhatText: document.getElementById("guide-what-text"),
+      guideTakeaway: document.getElementById("guide-takeaway"),
+      guideStepsList: document.getElementById("guide-steps-list"),
       topo4Node: document.getElementById("topo-4node"),
       t4ClientIpTxt: document.getElementById("t4-client-ip-txt"),
       t4ServerNameTxt: document.getElementById("t4-server-name-txt"),
@@ -1129,6 +1135,9 @@
         if (nCache) nCache.classList.toggle("dimmed", proto.topology === "cache" && proto.dimmedNodes.includes(i));
       }
 
+      // Render contextual per-scenario Lab Guide
+      renderLabGuide(proto.id);
+
       // Build Quick Phase Jump Pills
       el.phasePills.innerHTML = proto.phases.map((ph, idx) => `
         <button class="phase-btn" data-phase="${idx}" data-start="${ph.startHop}" style="--ph-col:${ph.color}">
@@ -2025,6 +2034,239 @@
       requestAnimationFrame(autoScrollActiveItems);
     }
 
+    const SCENARIO_GUIDES = {
+      "url-journey": {
+        what: "Traces the classic systems-interview journey of typing https://example.com/ across all 5 OSI/TCP-IP stages: L2 ARP → L7 DNS → L3 NAT + L4 TCP → TLS 1.3 → HTTPS 200 OK.",
+        steps: [
+          "Press <strong>▶ Play</strong> (or <code>→</code>) and watch the right-hand <strong>5-Stage Checklist</strong> tick off each layer in real time.",
+          "Jump to <strong>Step 6 (NAT + SYN)</strong> and inspect IPv4 <code>Source IP</code> &amp; <code>TCP Checksum</code> — notice how Source NAT forces checksum recalculation.",
+          "Click <strong>⬇ .pcap</strong> (or press <code>E</code>) to download the full 12-frame capture and inspect every layer in Wireshark."
+        ],
+        takeaway: "Key insight: A single page load coordinates L2 (ARP), L3 (NAT/IPv4), L4 (TCP), Security (TLS 1.3), and L7 (DNS + HTTP) in strict sequence."
+      },
+      "l2-arp": {
+        what: "Demonstrates RFC 826 ARP (EtherType 0x0806) bridging L3 IP addresses to L2 Ethernet MAC addresses on a local LAN.",
+        steps: [
+          "Step from <strong>Step 1 → Step 4</strong> to compare the Broadcast Request (<code>FF:FF:FF:FF:FF:FF</code>) with the Unicast Reply.",
+          "Check the <strong>Packet Inspector</strong> on Step 1: notice the frame is exactly 42 bytes with <code>EtherType 0x0806</code> (no IPv4 header!).",
+          "Advance to <strong>Step 5</strong> to see the cached MAC unlock the queued IPv4 packet (<code>0x0800</code>)."
+        ],
+        takeaway: "Key insight: ARP Request is broadcast to everyone on the LAN, while ARP Reply is unicast directly back to the requester."
+      },
+      "l2-dhcp": {
+        what: "Walks through the 4-step DHCP DORA lease process (Discover → Offer → Request → ACK) over UDP ports 68 ↔ 67.",
+        steps: [
+          "Click <strong>Step 1 (Discover)</strong> and check IPv4 addresses: <code>0.0.0.0 → 255.255.255.255</code> because the client has no IP yet.",
+          "Watch the right-hand <strong>Client Interface Lease Table</strong> fill in IP, Subnet Mask, Gateway, DNS, and TTL by Step 4.",
+          "Notice why <strong>Step 3 (Request)</strong> is still broadcast: it notifies any other DHCP servers that their offers were declined."
+        ],
+        takeaway: "Key insight: DHCP uses UDP broadcast bootstrapping (68↔67) so a brand-new host can configure its entire L3 stack automatically."
+      },
+      "l2-switch-learning": {
+        what: "Interactive Ethernet Switch lab showing how a switch self-learns MAC addresses from incoming frames and avoids unnecessary flooding.",
+        steps: [
+          "Start in <strong>Cold Start</strong> mode: watch Step 1 learn Host A on Port 1 and <strong>flood</strong> the unknown destination out Ports 2 &amp; 3.",
+          "Now toggle <strong>Warm MAC Table</strong> in the lab bar above — notice flooding disappears completely (0 floods, direct unicast!).",
+          "Watch the live <strong>Switch MAC Forwarding Table</strong> on the right highlight newly learned entries in green."
+        ],
+        takeaway: "Key insight: Switches learn from the <em>Source MAC</em> and forward using the <em>Destination MAC</em>."
+      },
+      "l3-ospf-ls": {
+        what: "Interactive Link-State Routing lab running real Dijkstra's Shortest Path First (SPF) algorithm to build a router's forwarding table.",
+        steps: [
+          "Change <strong>Source Router (u..z)</strong> in the control bar to recompute the entire Shortest Path Tree from a different router's perspective.",
+          "Toggle <strong>(x,y) Congested (12)</strong> or <strong>Link (u,x) Down</strong> to see OSPF immediately reroute around congestion or link failure.",
+          "Step through <code>N'</code> growth on the left while watching the <strong>Forwarding Table</strong> (Next Hop &amp; Cost) finalize on the right."
+        ],
+        takeaway: "Key insight: Every OSPF router floods Link-State Advertisements (LSAs) to share the full map, then runs Dijkstra locally."
+      },
+      "l3-rip-dv": {
+        what: "Interactive Distance-Vector (Bellman-Ford) lab illustrating the famous Count-to-Infinity routing loop and how Poisoned Reverse fixes it.",
+        steps: [
+          "Start in <strong>Standard RIP</strong> mode and step through when link <code>(x,y)</code> spikes from 4 → 60: watch <code>y</code> and <code>z</code> bounce stale routes back and forth!",
+          "Switch to <strong>Poisoned Reverse</strong> in the lab bar above — watch <code>z</code> advertise <code>∞</code> back to <code>y</code>, breaking the loop in 3 steps.",
+          "Inspect the <strong>UDP/520</strong> payload in the Packet Inspector to see the exact advertised distance vectors."
+        ],
+        takeaway: "Key insight: Good news travels fast in Distance-Vector routing, but bad news travels slowly unless Poisoned Reverse is enabled."
+      },
+      "l3-bgp-path": {
+        what: "Interactive Inter-AS BGP-4 lab (eBGP over TCP/179) comparing Shortest AS-Path selection against LocalPref policy overrides.",
+        steps: [
+          "Start with <strong>Tie LocalPref → Shortest AS-Path</strong>: AS1 chooses the shorter 2-hop path via <code>AS3 → AS4</code>.",
+          "Toggle <strong>High LocalPref=200 → Prefer AS2</strong> in the lab bar to see business policy override hop count (picking the 3-hop path via AS2).",
+          "Watch the right-hand <strong>AS1 BGP RIB</strong> update its winning route (<code>★ BEST</code>) live."
+        ],
+        takeaway: "Key insight: BGP is policy-driven — LocalPref outranks AS-Path length, so business agreements beat shortest hop count."
+      },
+      "l3-ipv4-frag": {
+        what: "Interactive RFC 791 IPv4 Fragmentation & Reassembly lab showing how a bottleneck router splits oversized datagrams along 8-byte boundaries.",
+        steps: [
+          "Change <strong>Original Datagram</strong> (1500–4000 B) and <strong>Bottleneck MTU</strong> (<code>1500 / 1000 / 576 B</code>) to see the fragment count recalculate live.",
+          "Click any fragment step and highlight <strong>Flags &amp; Frag Offset (bytes 20–21)</strong> in the Packet Inspector to verify the real <code>MF</code> bit and 8-byte offset hex.",
+          "Try <strong>1500 B + MTU 1500 B</strong> (no split!) vs <strong>4000 B + MTU 576 B</strong> (8 fragments, max 552B data each) and watch the Reassembly Bar complete on <code>MF=0</code>."
+        ],
+        takeaway: "Key insight: Every fragment shares the same IPv4 ID, carries payload in multiples of 8 bytes, and only the destination host reassembles them."
+      },
+      "l3-traceroute": {
+        what: "Interactive RFC 792 ICMP Traceroute lab demonstrating how incrementing IPv4 TTL (1, 2, 3, 4) discovers every router hop along an Internet path.",
+        steps: [
+          "Step through <strong>TTL=1 → TTL=4</strong> and watch routers return <strong>ICMP Type 11 Code 0 (Time Exceeded)</strong> while the final target returns <strong>Type 3 Code 3 (Port Unreachable)</strong>.",
+          "Toggle <strong>Silent Firewall at Hop 2 (* * *)</strong> in the lab bar — notice Hop 2 times out in the terminal table, yet Hop 3 and Target still succeed!",
+          "Select any ICMP reply, enable <strong>⚡ Bit-Flip Lab</strong>, and click a byte in the ICMP layer to test live RFC 1071 ICMP checksum verification."
+        ],
+        takeaway: "Key insight: A '* * *' hop usually means a router blocks ICMP replies, NOT that traffic is dropped — packets still transit normally."
+      },
+      "tcp-congestion": {
+        what: "Interactive TCP Congestion Control lab plotting real-time cwnd vs. ssthresh curves to compare TCP Reno (Fast Recovery) against TCP Tahoe.",
+        steps: [
+          "Switch between <strong>TCP Reno</strong> and <strong>TCP Tahoe</strong> (or click the quick presets) to compare how <code>cwnd</code> reacts to <strong>3 Dup ACKs</strong> vs <strong>RTO Timeout</strong>.",
+          "Drag the <strong>Init ssthresh</strong> slider or move the <strong>3 Dup ACKs / RTO</strong> dropdowns — the sawtooth graph recalculates instantly.",
+          "Click any <strong>round dot</strong> directly on the SVG chart to jump straight to that RTT and inspect its TCP frame."
+        ],
+        takeaway: "Key insight: Reno halves cwnd on 3 Dup ACKs (Fast Recovery), while Tahoe drops cwnd all the way back to 1 MSS on every loss."
+      },
+      "tcp-handshake": {
+        what: "Byte-accurate TCP 3-Way Handshake (SYN → SYN-ACK → ACK) across a NAT Router and Internet transit hops.",
+        steps: [
+          "Compare <strong>Hop 1 (LAN)</strong> vs <strong>Hop 2 (WAN)</strong> in the Packet Inspector to see NAT rewrite <code>Src IP</code>, decrement <code>TTL</code>, and update both checksums.",
+          "Watch the Client &amp; Server state badges transition: <code>CLOSED → SYN_SENT → ESTABLISHED</code> and <code>LISTEN → SYN_RCVD → ESTABLISHED</code>.",
+          "Turn on <strong>⚡ Bit-Flip Lab</strong> and click any byte ≥ 14 to see IPv4 or TCP checksum validation fail immediately."
+        ],
+        takeaway: "Key insight: SYN and SYN-ACK each consume 1 sequence number to synchronize initial sequence numbers (ISN) in both directions."
+      },
+      "tcp-teardown": {
+        what: "Demonstrates graceful 4-Way TCP Connection Teardown (FIN/ACK in both directions) and the client's 2MSL TIME_WAIT state.",
+        steps: [
+          "Step through all 4 flights and inspect TCP <strong>Flags (byte 47)</strong> to see <code>0x11 [ACK, FIN]</code> vs <code>0x10 [ACK]</code>.",
+          "Watch the state badges move through <code>FIN_WAIT_1 → FIN_WAIT_2 → TIME_WAIT</code> on the client and <code>CLOSE_WAIT → LAST_ACK → CLOSED</code> on the server.",
+          "Notice why TCP needs 4 segments instead of 3: each direction closes independently (half-close)."
+        ],
+        takeaway: "Key insight: TIME_WAIT (2MSL) protects against delayed duplicate packets and lets the client re-ACK if the final ACK is lost."
+      },
+      "tcp-retransmit": {
+        what: "Shows TCP reliable delivery when a data segment is lost due to network congestion and recovered via RTO retransmission.",
+        steps: [
+          "Jump to <strong>Packet #2 Lost</strong> (Hop 9) to see the congestion drop mid-transit on the Internet backbone.",
+          "Advance to <strong>RTO Retransmit</strong> (Hop 10): notice the exact same <code>Seq=1013</code> is resent after timeout.",
+          "Inspect the final <code>Ack=1025</code> to confirm cumulative acknowledgment of all delivered bytes."
+        ],
+        takeaway: "Key insight: TCP guarantees ordered, lossless byte delivery by pairing sequence numbers, cumulative ACKs, and retransmission timers."
+      },
+      "tls-handshake": {
+        what: "Visualizes a modern TLS 1.3 (RFC 8446) 1-RTT HTTPS handshake using ephemeral X25519 ECDHE key exchange.",
+        steps: [
+          "Step through <strong>Flight 1 (ClientHello + KeyShare)</strong> and <strong>Flight 2 (ServerHello + Encrypted Cert/Finished)</strong>.",
+          "Notice that by <strong>Flight 3</strong>, the browser sends <code>{Client Finished}</code> and encrypted <code>GET /</code> together in 1 RTT!",
+          "Inspect the payload fields in the Packet Inspector to see why TLS 1.3 is faster and more private than TLS 1.2 (2 RTTs)."
+        ],
+        takeaway: "Key insight: Sending the X25519 key share inside ClientHello lets TLS 1.3 cut handshake latency in half (1 RTT)."
+      },
+      "udp-exchange": {
+        what: "Shows connectionless UDP datagram exchange with zero handshake overhead and an 8-byte transport header.",
+        steps: [
+          "Inspect the <strong>UDP layer (bytes 34–41)</strong> and compare its compact 8-byte header against TCP's 20-byte header.",
+          "Step across the NAT Router (Hop 2) to verify that NAT still tracks ephemeral UDP ports and recalculates the UDP checksum.",
+          "Notice both endpoints stay <code>STATELESS</code> throughout the entire exchange."
+        ],
+        takeaway: "Key insight: UDP trades connection setup and reliability for minimal 8-byte header overhead and low latency."
+      },
+      "udp-loss": {
+        what: "Demonstrates UDP's best-effort delivery model when a datagram is dropped in transit with no ACKs or retransmissions.",
+        steps: [
+          "Play all 9 hops and watch <strong>DGRAM #2</strong> get dropped mid-link while the sender immediately keeps streaming <strong>DGRAM #3</strong>.",
+          "Check the server badge at Hop 9: <code>Rx: [#1, #3] (#2 Lost)</code> — no stall, no retry!",
+          "Compare this with <strong>TCP Loss &amp; Retransmission</strong> to see why real-time video/gaming often prefers UDP."
+        ],
+        takeaway: "Key insight: UDP never stalls the stream for lost packets — if reliability is needed, the application layer handles it."
+      },
+      "udp-corrupt": {
+        what: "Interactive Bit-Flip Checksum lab showing how a 1-bit wire flip (1010₂ → 1001₂) breaks the RFC 1071 UDP checksum and causes silent discard.",
+        steps: [
+          "Jump to <strong>Hop 6 (Flip 1010→1001)</strong> and inspect the red <code>Corrupted</code> pills in both UDP Checksum and Binary Word #2.",
+          "Click <strong>⚡ Bit-Flip Lab</strong> in the Packet Inspector and flip any byte yourself — watch the live checksum badge switch between Valid and MISMATCH!",
+          "Export <strong>⬇ .pcap</strong> with your live bit-flip active and open it in Wireshark to see Wireshark flag <code>[BAD CHECKSUM]</code>."
+        ],
+        takeaway: "Key insight: The RFC 1071 checksum detects corruption in transit, and UDP silently drops corrupted datagrams without asking for a retry."
+      },
+      "dns-iterated": {
+        what: "Traces Iterated DNS Resolution (Host → Local DNS → Root → .edu TLD → Authoritative) where the Local DNS does all the referral legwork.",
+        steps: [
+          "Step from <strong>Step 2 → Step 7</strong> and check the DNS flag <code>RD=0</code> on Root, TLD, and Authoritative queries.",
+          "Notice Root (Step 3) and TLD (Step 5) return <strong>NS Referrals</strong> instead of doing the lookup themselves.",
+          "Compare the load on Root DNS here vs. the <strong>DNS Recursive Query</strong> scenario."
+        ],
+        takeaway: "Key insight: Real-world Internet DNS uses iterated queries from Local DNS upward so Root & TLD servers stay stateless and fast."
+      },
+      "dns-recursive": {
+        what: "Contrasts Recursive DNS Resolution where every tier forwards RD=1 queries upward, concentrating heavy state & load on Root and TLD servers.",
+        steps: [
+          "Play Steps 1–4 and watch the request chain climb <code>Local → Root → TLD → Auth</code> while upper servers wait.",
+          "Check the <strong>Root &amp; TLD badges</strong> (<code>Waiting (Heavy Load!)</code>) during Steps 2–5.",
+          "Compare the Sequence Diagram against <strong>DNS Iterated Query</strong> to see the structural difference immediately."
+        ],
+        takeaway: "Key insight: Pure recursion up to Root doesn't scale for the global Internet — that's why Root servers refuse recursive queries."
+      },
+      "cache-explicit-hit": {
+        what: "Shows an Explicit Local Web Cache HIT: the browser connects directly to the LAN proxy (:8080) and gets a cached 200 OK with zero WAN traffic.",
+        steps: [
+          "Notice the dimmed <strong>DNS, Router, Internet, and Origin</strong> nodes — none of them are touched!",
+          "Inspect <strong>Hop 4 (HTTP GET)</strong>: explicit proxies receive the full absolute URI (<code>GET http://example.com/index.html</code>).",
+          "Check <strong>Hop 5</strong> for <code>X-Cache: HIT</code> and <code>Age: 18</code>."
+        ],
+        takeaway: "Key insight: A local cache HIT eliminates DNS lookup, WAN latency, and Origin load all at once."
+      },
+      "cache-explicit-miss": {
+        what: "Traces an Explicit Local Web Cache MISS: the proxy resolves DNS, opens its own upstream TCP/HTTP connection to Origin, caches the page, and serves the client.",
+        steps: [
+          "Use the <strong>Phase Jump Pills</strong> below the timeline to hop between <code>Proxy DNS</code>, <code>Origin TCP</code>, and <code>Origin HTTP</code>.",
+          "Notice there are <strong>two separate TCP connections</strong>: Client↔Proxy (LAN) and Proxy↔Origin (WAN).",
+          "Watch the Cache badge flip from <code>CACHE MISS</code> to <code>Cached: Age 0s</code> on Hop 21."
+        ],
+        takeaway: "Key insight: On an explicit cache MISS, the proxy acts as both an HTTP server (to the client) and an HTTP client (to the origin)."
+      },
+      "cache-transparent-hit": {
+        what: "Demonstrates a Transparent (Intercepting) Web Cache HIT: the client resolves DNS normally, unaware that the LAN proxy intercepts TCP/80.",
+        steps: [
+          "Compare with Explicit HIT: here <strong>Steps 1–2</strong> perform a real Client → Local DNS lookup first.",
+          "Inspect <strong>Hop 3 (TCP SYN)</strong>: Destination IP is Origin's IP (<code>93.184.216.34:80</code>), yet the transparent proxy answers on its behalf!",
+          "Confirm zero WAN hops are needed once the proxy serves <code>200 OK · HIT</code>."
+        ],
+        takeaway: "Key insight: Transparent caches require zero browser proxy config because the network intercepts port 80 traffic inline."
+      },
+      "cache-transparent-miss": {
+        what: "Full 22-hop Transparent Web Cache MISS showing client DNS first, inline TCP/80 interception, upstream Origin fetch, and caching for future hits.",
+        steps: [
+          "Compare <strong>Steps 1–2 (Client DNS)</strong> here with <strong>Explicit MISS</strong> (where the Proxy did DNS instead).",
+          "Inspect <strong>Hop 6</strong> to see standard relative HTTP URI (<code>GET /index.html</code>) because the client thinks it's talking to Origin.",
+          "Watch the proxy fetch from Origin (Hops 7–21) and deliver <code>X-Cache: MISS</code> while warming the cache."
+        ],
+        takeaway: "Key insight: Transparent proxies hide caching from the client, whereas explicit proxies make the client proxy-aware."
+      }
+    };
+
+    function renderLabGuide(protocolId) {
+      const g = SCENARIO_GUIDES[protocolId];
+      if (!g || !el.labGuidePanel) return;
+      el.guideWhatText.textContent = g.what;
+      el.guideTakeaway.textContent = g.takeaway;
+      el.guideStepsList.innerHTML = g.steps.map(s => `<li><span>${s}</span></li>`).join("");
+    }
+
+    function setLabGuideOpen(open, persist = true) {
+      if (!el.labGuidePanel || !el.btnLabGuide) return;
+      el.labGuidePanel.hidden = !open;
+      el.btnLabGuide.classList.toggle("active", open);
+      el.btnLabGuide.setAttribute("aria-expanded", String(open));
+      if (persist) {
+        try { localStorage.setItem("pe-guide-open", open ? "1" : "0"); } catch (_) {}
+      }
+    }
+
+    function toggleLabGuide() {
+      if (!el.labGuidePanel) return;
+      setLabGuideOpen(el.labGuidePanel.hidden, true);
+    }
+
     function openHelp() { ux.modal.hidden = false; document.getElementById("help-start").focus(); }
     function closeHelp() {
       if (ux.modal.hidden) return;
@@ -2322,6 +2564,12 @@
 
       document.getElementById("btn-fullscreen").addEventListener("click", toggleFullscreen);
 
+      let guideOpen = true;
+      try { guideOpen = localStorage.getItem("pe-guide-open") !== "0"; } catch (_) {}
+      setLabGuideOpen(guideOpen, false);
+      el.btnLabGuide.addEventListener("click", toggleLabGuide);
+      el.btnGuideClose.addEventListener("click", () => setLabGuideOpen(false, true));
+
       window.addEventListener("hashchange", () => {
         const id = decodeURIComponent(location.hash.slice(1));
         if (PROTOCOLS[id] && id !== state.protocolId) switchProtocol(id);
@@ -2342,6 +2590,7 @@
         else if (e.key === "]") { e.preventDefault(); cycleScenario(1); }
         else if (e.key === "[") { e.preventDefault(); cycleScenario(-1); }
         else if (e.key === "f" || e.key === "F") { e.preventDefault(); toggleFullscreen(); }
+        else if (e.key === "g" || e.key === "G") { e.preventDefault(); toggleLabGuide(); }
         else if (e.key === "e" || e.key === "E") { e.preventDefault(); if (ux.exportPcap) ux.exportPcap(); }
       });
 
