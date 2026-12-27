@@ -1,78 +1,146 @@
+<div align="center">
+
 # 🌐 Protocol Explorer
 
+**An interactive, byte-accurate networking visualizer & laboratory spanning the entire OSI stack (L2 → L3 → L4 / TLS 1.3 → L7).**
+
 [![CI](https://github.com/BunKoTuT/protocol-explorer/actions/workflows/ci.yml/badge.svg)](https://github.com/BunKoTuT/protocol-explorer/actions/workflows/ci.yml)
-[![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-38bdf8)](https://bunkotut.github.io/protocol-explorer/)
-![Vanilla JS](https://img.shields.io/badge/stack-Vanilla%20JS%20%2B%20SVG-818cf8)
-![No dependencies](https://img.shields.io/badge/dependencies-0-34d399)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-38bdf8?style=flat&logo=githubpages)](https://bunkotut.github.io/protocol-explorer/)
+![Scenarios](https://img.shields.io/badge/scenarios-23%20interactive%20labs-c084fc)
+![Tests](https://img.shields.io/badge/assertions-1%2C367%20passing-34d399)
+![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20(Vanilla%20JS%20%2B%20SVG)-fbbf24)
 
-**An interactive, byte-accurate visualizer & lab spanning the full OSI stack (L2 → L3 → L4/TLS 1.3 → L7).** Experiment with ARP/DHCP/Switch Learning, OSPF/RIP/BGP routing, IPv4 Fragmentation (MTU), ICMP Traceroute, live TCP Congestion Control (Tahoe vs Reno), real hex bit-flips, Wireshark `.pcap` export, DNS, and Web Caching.
+👉 **[Launch Interactive Demo](https://bunkotut.github.io/protocol-explorer/)** · [Full-Stack URL Journey](https://bunkotut.github.io/protocol-explorer/#url-journey) · [TCP Congestion Lab](https://bunkotut.github.io/protocol-explorer/#tcp-congestion) · [IPv4 Fragmentation Lab](https://bunkotut.github.io/protocol-explorer/#l3-ipv4-frag) · [ICMP Traceroute Lab](https://bunkotut.github.io/protocol-explorer/#l3-traceroute)
 
-👉 **Live demo:** https://bunkotut.github.io/protocol-explorer/
+<br />
+
+<a href="https://bunkotut.github.io/protocol-explorer/#url-journey">
+  <img src="docs/hero-url-journey.png" alt="Protocol Explorer — What Happens When You Type a URL? Full-Stack Journey" width="100%" />
+</a>
+
+*Every frame is assembled byte-by-byte with real RFC 1071 checksums, interactive controls, contextual Lab Guides, live hex bit-flips, and one-click Wireshark `.pcap` export.*
+
+</div>
 
 ---
 
-## ✨ Features
+## 🎯 Interactive Labs Showcase
 
-- **23 interactive scenarios** across the full stack — including **"What Happens When You Type a URL?"**, Link (L2), Network Routing & IPv4/ICMP Labs (L3), Transport & TLS 1.3 (L4), and Application (L7) — in a searchable sidebar
-- **Full-Stack End-to-End Capstone (`#url-journey`):** traces `https://example.com/` across all 5 live stages: **L2 ARP (`0x0806`) → L7 DNS (`UDP/53`) → L3 Source NAT + L4 TCP 3-Way Handshake → TLS 1.3 (1-RTT X25519) → Encrypted HTTPS `200 OK`** with a live 5-stage progress checklist!
-- **Layer 2 (Link) LAN & Bootstrapping:**
-  - **ARP (RFC 826 · EtherType `0x0806`):** authentic 42-byte broadcast Request → unicast Reply → live ARP Cache Table
-  - **DHCP DORA (UDP 68 ↔ 67):** Discover → Offer → Request → ACK with live client interface lease binding
-  - **Switch Self-Learning (Interactive):** toggle **Cold Start (Empty Table → Learn & Flood)** vs **Warm Table (Direct Unicast · 0 Floods)** with a live Switch MAC Forwarding Table
-- **Interactive L3 Network Layer Labs (Routing + IPv4/ICMP):**
-  - **OSPF Link-State (Dijkstra SPF):** choose any source router (`u..z`) or simulate link congestion / link failure (`(x,y)=12`, `(u,x)` down) and watch the SPT & Forwarding Table recompute live
-  - **RIP Distance-Vector (Bellman-Ford):** toggle **Standard RIP (Count-to-Infinity routing loop!)** vs **Poisoned Reverse (instant 3-step convergence)** over real UDP/520 updates
-  - **BGP Path-Vector (eBGP over TCP/179):** toggle **Shortest AS-Path** vs **High LocalPref=200 Policy Override** and inspect live AS1 BGP RIB selection
-  - **IPv4 Fragmentation & Reassembly Lab (RFC 791):** vary Original Datagram Size (`1500–4000 B`) and Bottleneck MTU (`1500 / 1000 / 576 B`) to inspect live 8-byte aligned Fragment Offsets, `MF` bits (`bytes 20–21`), and destination reassembly
-  - **ICMP Traceroute Lab (RFC 792):** watch UDP probes (`TTL=1..4`) bounce back real **ICMP Type 11 Code 0 (Time Exceeded)** and **Type 3 Code 3 (Port Unreachable)** packets quoting the original 28-byte IPv4+UDP header — or toggle a **Silent Firewall at Hop 2 (`* * *`)**!
-- **Interactive TCP Congestion Control Lab (Tahoe vs Reno):** tweak `ssthresh`, choose loss rounds for **3 Dup ACKs** or **RTO Timeout**, switch algorithms, and watch the live `cwnd` sawtooth chart and packet stream recalculate instantly
-- **Live Hex Bit-Flip Checksum Lab:** enable **⚡ Bit-Flip Lab** in the Packet Inspector and click any hex byte to flip bits in transit — immediately recomputing IPv4 / TCP / UDP RFC 1071 checksums and flagging mismatches
-- **One-Click Wireshark `.pcap` Export & Copy Hex:** press **⬇ `.pcap`** (or `E`) to download a real libpcap binary capture (`magic 0xa1b2c3d4`, `LINKTYPE_ETHERNET=1`) that opens directly in **Wireshark** — even preserving your live bit-flips so Wireshark flags `[BAD CHECKSUM]`!
-- **Real wire formats:** every frame is assembled byte-by-byte (Ethernet II → IPv4 → TCP/UDP → DNS/HTTP) with authentic checksums, TTL decrements, and NAT rewrites
-- **4 synced views:** animated SVG stage · sequence diagram · packet-capture table · bidirectional **field ↔ hex** inspector
-- **Playback & deep links:** play/pause, step, scrubbable timeline, phase jump pills, 0.5× / 1× / 2× speed, URL hash links (e.g. `#tcp-congestion`, `#dns-iterated`), and keyboard shortcuts (`Space`, `←/→`, `[ / ]`, `F`, `/`, `?`)
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://bunkotut.github.io/protocol-explorer/#tcp-congestion">
+        <img src="docs/lab-tcp-congestion.png" alt="TCP Congestion Control Lab — Tahoe vs Reno" width="100%" />
+      </a>
+      <br />
+      <strong>📈 <a href="https://bunkotut.github.io/protocol-explorer/#tcp-congestion">TCP Congestion Control Lab (Tahoe vs Reno)</a></strong><br />
+      <sub>Adjust <code>ssthresh</code>, trigger <strong>3 Dup ACKs</strong> or <strong>RTO Timeout</strong>, and click any round on the live <code>cwnd</code> sawtooth chart to inspect each RTT.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://bunkotut.github.io/protocol-explorer/#l3-ipv4-frag">
+        <img src="docs/lab-ipv4-frag.png" alt="IPv4 Fragmentation & Reassembly Lab (RFC 791)" width="100%" />
+      </a>
+      <br />
+      <strong>✂️ <a href="https://bunkotut.github.io/protocol-explorer/#l3-ipv4-frag">IPv4 Fragmentation &amp; Reassembly Lab (RFC 791)</a></strong><br />
+      <sub>Vary Datagram Size (1500–4000 B) and Bottleneck MTU (1500 / 1000 / 576 B) to inspect real 8-byte aligned Fragment Offsets &amp; <code>MF</code> bits in bytes 20–21.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://bunkotut.github.io/protocol-explorer/#l3-traceroute">
+        <img src="docs/lab-traceroute-bitflip.png" alt="ICMP Traceroute & Live Bit-Flip Checksum Lab" width="100%" />
+      </a>
+      <br />
+      <strong>🛰️ <a href="https://bunkotut.github.io/protocol-explorer/#l3-traceroute">ICMP Traceroute + ⚡ Live Bit-Flip Checksum Lab</a></strong><br />
+      <sub>Toggle a <strong>Silent Firewall at Hop 2 (<code>* * *</code>)</strong>, inspect real RFC 792 ICMP replies quoting the original 28B IPv4+UDP header, and flip any hex byte to break RFC 1071 checksums live!</sub>
+    </td>
+    <td width="50%" valign="top">
+      <strong>🧭 More Interactive Labs Included:</strong>
+      <ul>
+        <li><a href="https://bunkotut.github.io/protocol-explorer/#l3-ospf-ls"><strong>OSPF Link-State (Dijkstra SPF)</strong></a> — pick any source router (<code>u..z</code>) or inject link congestion / failure.</li>
+        <li><a href="https://bunkotut.github.io/protocol-explorer/#l3-rip-dv"><strong>RIP Distance-Vector</strong></a> — watch Count-to-Infinity routing loops vs. instant <strong>Poisoned Reverse</strong> convergence.</li>
+        <li><a href="https://bunkotut.github.io/protocol-explorer/#l3-bgp-path"><strong>BGP-4 Path-Vector &amp; Policy</strong></a> — compare Shortest AS-Path vs. <code>LOCAL-PREF = 200</code> policy overrides.</li>
+        <li><a href="https://bunkotut.github.io/protocol-explorer/#l2-switch-learning"><strong>L2 Switch Self-Learning</strong></a> — compare Cold Start (MAC learning &amp; flooding) vs. Warm MAC Table (0 floods).</li>
+        <li><strong>Wireshark <code>.pcap</code> Export</strong> — press <kbd>E</kbd> on any scenario (even with live bit-flips!) and open directly in Wireshark.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
-## 📚 Scenarios
+---
 
-| Layer | Topic | Scenarios |
+## ✨ Key Engineering Highlights
+
+- **Authentic Wire-Format Encoders (RFC 791 / 792 / 826 / 1035 / 1071 / 4271 / 8446):** Every frame is built byte-by-byte (`Ethernet II → ARP / IPv4 → ICMP / TCP / UDP → DNS / HTTP / TLS`) with real big-endian fields, TTL decrements, Source/Reverse NAT rewrites, and RFC 1071 one's-complement checksums.
+- **Live Hex ⚡ Bit-Flip Checksum Lab:** Arm Bit-Flip Lab and click any hex byte (Shift+Click for MSB) to flip bits in transit and watch IPv4, TCP, UDP (pseudo-header), and ICMP (header+data) checksum verification react live.
+- **Zero-Dependency Wireshark `.pcap` Exporter:** Encodes standard libpcap binary files (`magic 0xa1b2c3d4`, v2.4, `LINKTYPE_ETHERNET = 1`) entirely client-side — preserving live bit-flips so Wireshark flags `[BAD CHECKSUM]`!
+- **Built-in 💡 Lab Guide on All 23 Scenarios:** Every scenario ships with a toggleable (`G`) contextual guide with one-click jump pills (`↗ Step 6 (NAT + SYN)`), concrete experiments, and key takeaways.
+- **4 Synchronized Views + Keyboard-First UX:** Animated SVG topology/chart · sequence diagram · Wireshark-style capture table · bidirectional **field ↔ hex** inspector · keyboard shortcuts (`Space`, `←/→`, `R`, `[ / ]`, `G`, `F`, `E`, `/`, `?`).
+
+---
+
+## 📚 Full 23-Scenario Curriculum
+
+| Layer | Topic | Scenarios & Deep Links |
 |---|---|---|
-| **ALL · Full Stack** | End-to-End Journey | **What Happens When You Type a URL? (`ARP → DNS → NAT → TCP → TLS 1.3 → HTTPS`)** |
-| **L2 Link Layer** | LAN & Bootstrapping | **ARP Resolution (RFC 826 · `0x0806`)** · **DHCP DORA Lease (`68↔67`)** · **Switch Self-Learning MAC Table (Interactive)** |
-| **L3 Network Layer** | Routing & IPv4/ICMP | **OSPF Link-State & Dijkstra SPF (Interactive)** · **RIP Distance-Vector & Poisoned Reverse (Interactive)** · **BGP Path-Vector & Policy (Interactive)** · **IPv4 Fragmentation & Reassembly Lab (Interactive · MTU)** · **ICMP Traceroute: TTL Hop Discovery Lab (Interactive)** |
-| **L4 Transport & TLS** | TCP, TLS 1.3 & UDP | **TCP Congestion Control Lab (Tahoe vs Reno · Interactive)** · TCP 3-Way Handshake · **TCP 4-Way Teardown (`FIN` / `TIME_WAIT`)** · TCP Loss & Retransmission · **TLS 1.3 Handshake (1-RTT · X25519)** · UDP Datagram Exchange · UDP Best-Effort Stream (Loss) · **UDP Checksum Bit-Flip Lab** |
-| **L7 DNS** | Name Resolution | Iterated Query · Recursive Query (Host → Local → Root → TLD → Authoritative) |
-| **L7 Web Cache** | Local Proxies | Explicit Proxy HIT / MISS · Transparent (Intercepting) Proxy HIT / MISS |
+| **ALL · Full Stack** | End-to-End Capstone | [**What Happens When You Type a URL?**](https://bunkotut.github.io/protocol-explorer/#url-journey) (`ARP → DNS → NAT → TCP → TLS 1.3 → HTTPS 200 OK`) |
+| **L2 · Link Layer** | LAN & Bootstrapping | [ARP Resolution (`0x0806`)](https://bunkotut.github.io/protocol-explorer/#l2-arp) · [DHCP DORA Lease (`68↔67`)](https://bunkotut.github.io/protocol-explorer/#l2-dhcp) · [**Switch Self-Learning Lab**](https://bunkotut.github.io/protocol-explorer/#l2-switch-learning) |
+| **L3 · Network Layer** | Routing & IPv4 / ICMP | [**OSPF Dijkstra SPF Lab**](https://bunkotut.github.io/protocol-explorer/#l3-ospf-ls) · [**RIP Poisoned Reverse Lab**](https://bunkotut.github.io/protocol-explorer/#l3-rip-dv) · [**BGP Policy Lab**](https://bunkotut.github.io/protocol-explorer/#l3-bgp-path) · [**IPv4 Fragmentation Lab (MTU)**](https://bunkotut.github.io/protocol-explorer/#l3-ipv4-frag) · [**ICMP Traceroute Lab**](https://bunkotut.github.io/protocol-explorer/#l3-traceroute) |
+| **L4 · Transport & TLS** | TCP, TLS 1.3 & UDP | [**TCP Congestion Control Lab**](https://bunkotut.github.io/protocol-explorer/#tcp-congestion) · [TCP 3-Way Handshake](https://bunkotut.github.io/protocol-explorer/#tcp-handshake) · [TCP 4-Way Teardown (`FIN`/`TIME_WAIT`)](https://bunkotut.github.io/protocol-explorer/#tcp-teardown) · [TCP Loss & Retransmit](https://bunkotut.github.io/protocol-explorer/#tcp-retransmit) · [TLS 1.3 Handshake (1-RTT)](https://bunkotut.github.io/protocol-explorer/#tls-handshake) · [UDP Exchange](https://bunkotut.github.io/protocol-explorer/#udp-exchange) · [UDP Packet Loss](https://bunkotut.github.io/protocol-explorer/#udp-loss) · [**UDP Bit-Flip Lab**](https://bunkotut.github.io/protocol-explorer/#udp-corrupt) |
+| **L7 · DNS** | Name Resolution | [Iterated Query (Referrals)](https://bunkotut.github.io/protocol-explorer/#dns-iterated) · [Recursive Query (Heavy Load)](https://bunkotut.github.io/protocol-explorer/#dns-recursive) |
+| **L7 · Web Cache** | Local Proxies | [Explicit Proxy HIT](https://bunkotut.github.io/protocol-explorer/#cache-explicit-hit) / [MISS](https://bunkotut.github.io/protocol-explorer/#cache-explicit-miss) · [Transparent Proxy HIT](https://bunkotut.github.io/protocol-explorer/#cache-transparent-hit) / [MISS](https://bunkotut.github.io/protocol-explorer/#cache-transparent-miss) |
 
-## 🚀 Run locally
+---
+
+## 🏗️ Modular Zero-Build Architecture
+
+```mermaid
+flowchart LR
+    W["js/wire.js\nRFC Frame Builders & Checksums"] --> S["js/scenarios.js\n23 Scenarios & Interactive Labs"]
+    R["js/routing.js\nOSPF Dijkstra · RIP · BGP"] --> S
+    S --> A["app.js\nState Store · SVG Engine · Bit-Flip Inspector"]
+    A <--> P["js/pcap.js\nLibpcap (.pcap) Binary Encoder"]
+    A --> UI["index.html + styles.css\n4 Synced Views & Lab Guide"]
+```
+
+All `js/*.js` modules use zero-dependency UMD wrappers, so they load directly in the browser via GitHub Pages **and** execute natively in Node.js (GitHub Actions CI) and macOS JavaScriptCore for unit testing.
+
+```
+protocol-explorer/
+├── index.html                  # Semantic layout, lab controls, SVG topologies, OpenGraph tags
+├── styles.css                  # Glassmorphic dark theme, layer tokens, responsive grid
+├── app.js                      # Deterministic animation loop, SVG renderers, Bit-Flip & Lab Guide
+├── js/
+│   ├── wire.js                 # Ethernet/ARP/IPv4/ICMP/TCP/UDP/DNS/HTTP encoders & RFC 1071
+│   ├── pcap.js                 # Standard libpcap (.pcap) binary encoder for Wireshark
+│   ├── routing.js              # L3 Control Plane algorithms (OSPF SPF, RIP, BGP)
+│   └── scenarios.js            # All 23 protocol scenarios & interactive lab builders
+├── tests/
+│   ├── test_wire.js            # 1,331 assertions: RFC 791/792/826/1071, bit-flip & full-23 sweep
+│   ├── test_pcap.js            # 18 assertions: libpcap headers, microsecond rollover, E2E capture
+│   └── test_routing.js         # 18 assertions: Dijkstra SPF, RIP loops vs Poisoned Reverse, BGP
+├── docs/                       # High-res showcase screenshots
+└── .github/workflows/ci.yml    # Automated syntax, 1,367-assertion test suite & DOM ID checks
+```
+
+---
+
+## 🚀 Run Locally & Run Tests
 
 ```bash
 git clone https://github.com/BunKoTuT/protocol-explorer.git
 cd protocol-explorer
+
+# Start local static server (zero build step)
 python3 -m http.server 8000
-# open http://localhost:8000
+# Open http://localhost:8000
+
+# Run full 1,367-assertion test suite (Node.js)
+node tests/test_wire.js && node tests/test_pcap.js && node tests/test_routing.js
 ```
 
-## 🗂️ Project structure
+## 🧠 What I Learned
 
-```
-protocol-explorer/
-├── index.html             # layout, lab controls, topology & chart SVGs, guide modal
-├── styles.css             # design tokens, glassmorphic dark theme, lab controls, responsive rules
-├── app.js                 # state store, SVG renderers, Bit-Flip Inspector & UX controller
-├── js/
-│   ├── wire.js            # Ethernet/IPv4/ICMP/TCP/UDP/DNS/HTTP binary encoders & RFC 1071 checksums
-│   ├── pcap.js            # zero-dependency standard libpcap (.pcap) binary encoder (Wireshark)
-│   ├── routing.js         # L3 Control Plane algorithms: OSPF Dijkstra, RIP Poisoned Reverse, BGP
-│   └── scenarios.js       # all 23 protocol scenarios & interactive lab builders (Full Stack + L2 → L7)
-├── tests/
-│   ├── test_wire.js       # RFC 826 ARP, RFC 791 Frag, RFC 792 ICMP, RFC 1071 checksum & all-23 sweep
-│   ├── test_pcap.js       # PCAP global/packet header, microsecond rollover & end-to-end tests
-│   └── test_routing.js    # OSPF SPF, RIP Count-to-Infinity vs Poisoned Reverse & BGP policy tests
-└── .github/workflows/ci.yml
-```
-
-## 🧠 What I learned
-
-- Simulating TCP Slow Start, AIMD Congestion Avoidance, Fast Recovery (Reno), and Tahoe resets dynamically from user parameters
-- Encoding protocol headers byte-by-byte (big-endian fields, DNS label compression, IPv4/TCP/UDP pseudo-header RFC 1071 checksums) and verifying live bit-flips
-- Building a zero-dependency SVG animation & interactive charting engine with scrubbing and step-accurate state
+- Implementing real wire-level protocol framing (Ethernet II, RFC 826 ARP, RFC 791 IPv4 fragmentation offsets, RFC 792 ICMP quoted headers, RFC 1035 DNS label encoding, and RFC 1071 checksums with/without IPv4 pseudo-headers).
+- Simulating L3 control-plane algorithms (Dijkstra SPF, Bellman-Ford Count-to-Infinity vs. Poisoned Reverse, BGP LocalPref policy selection) and L4 congestion control (TCP Tahoe vs. Reno `cwnd` sawtooth) deterministically from live user inputs.
+- Engineering a zero-dependency client-side `.pcap` binary encoder verified against Wireshark and backed by a 1,367-assertion GitHub Actions CI suite.
