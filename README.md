@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🌐 Protocol Explorer
+<img src="docs/logo.svg" alt="Protocol Explorer Logo" width="68" height="68" />
+
+# Protocol Explorer
 
 **An interactive, byte-accurate networking visualizer & laboratory spanning the entire OSI stack (L2 → L3 → L4 / TLS 1.3 → L7).**
 
