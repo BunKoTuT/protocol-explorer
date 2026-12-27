@@ -277,21 +277,23 @@
       return { id: "data", name: layerName, cssClass: "layer-data", bytes, fields };
     }
 
-    /** Unified Frame Builder (Ethernet II + IPv4 + TCP/UDP + Optional L7) */
+    /** Unified Frame Builder (Ethernet II + IPv4 + TCP/UDP/ICMP + Optional L7) */
     function buildFrame({
       id, phase, phaseColor, markerId, flagClass, protoLabel, hopLabel,
       linkIndex, dir, fromCol, toCol,
       srcMac, dstMac, srcIp, dstIp, l4 = "tcp", srcPort = 0, dstPort = 0,
       ipId, ttl, dscpEcn = 0x00, dscpEcnLabel = null, dscpEcnDesc = null,
+      fragFlagsOffset = 0x4000, fragFlagsLabel = null, fragFlagsDesc = null, logicalIpLen = null,
+      icmpType = 11, icmpCode = 0, icmpRest = [0, 0, 0, 0], icmpTypeName = null, icmpCodeName = null,
       seq = 0, ack = 0, tcpFlags = 0x18, badgeText, pillText, info,
       l7 = null, changedFields = [], dropped = false, dropReason = null,
       corrupted = false, corruptBitFlip = null, title, desc
     }) {
       const changed = new Set(changedFields);
       const l7Bytes = l7 ? [...l7.bytes] : [];
-      const l4Len = l4 === "udp" ? 8 : 20;
+      const l4Len = (l4 === "udp" || l4 === "icmp") ? 8 : 20;
       const ipTotalLen = 20 + l4Len + l7Bytes.length;
-      const ipProtoNum = l4 === "udp" ? 17 : 6;
+      const ipProtoNum = l4 === "udp" ? 17 : l4 === "icmp" ? 1 : 6;
 
       // 1. Ethernet II (0..13)
       const ethBytes = [...dstMac, ...srcMac, 0x08, 0x00];
@@ -301,7 +303,7 @@
         0x45, dscpEcn,
         ...u16Bytes(ipTotalLen),
         ...u16Bytes(ipId),
-        0x40, 0x00,
+        ...u16Bytes(fragFlagsOffset),
         ttl, ipProtoNum,
         0x00, 0x00,
         ...srcIp, ...dstIp
@@ -310,11 +312,31 @@
       ipHeader[10] = (ipChecksum >>> 8) & 0xff;
       ipHeader[11] = ipChecksum & 0xff;
 
-      // 3. Layer 4 (UDP or TCP)
+      // 3. Layer 4 (UDP, ICMP, or TCP)
       let l4Bytes = [];
       let l4Layer = null;
 
-      if (l4 === "udp") {
+      if (l4 === "icmp") {
+        l4Bytes = [icmpType & 0xff, icmpCode & 0xff, 0x00, 0x00, ...icmpRest.slice(0, 4)];
+        // RFC 792: ICMP checksum covers ICMP header + ICMP data only (NO IPv4 pseudo-header)
+        const icmpChecksum = onesComplementChecksum([...l4Bytes, ...l7Bytes]);
+        l4Bytes[2] = (icmpChecksum >>> 8) & 0xff;
+        l4Bytes[3] = icmpChecksum & 0xff;
+
+        const typeLabel = icmpTypeName || (icmpType === 11 ? "Time Exceeded" : icmpType === 3 ? "Destination Unreachable" : icmpType === 8 ? "Echo Request" : "Echo Reply");
+        const codeLabel = icmpCodeName || (icmpType === 11 && icmpCode === 0 ? "TTL Expired in Transit" : icmpType === 3 && icmpCode === 3 ? "Port Unreachable" : `Code ${icmpCode}`);
+        const restHex = icmpRest.slice(0, 4).map(b => toHex(b, 2)).join("");
+
+        l4Layer = {
+          id: "icmp", cssClass: "layer-icmp", name: "Internet Control Message Protocol (ICMP)", range: [34, 41],
+          fields: [
+            { name: "Type", value: `${icmpType} (${typeLabel})`, range: [34, 34], changed: false, desc: "RFC 792 ICMP message type (11 = Time Exceeded when a router decrements TTL to 0; 3 = Destination Unreachable)." },
+            { name: "Code", value: `${icmpCode} (${codeLabel})`, range: [35, 35], changed: false, desc: "ICMP subtype clarifying the exact error condition (Code 0 = TTL expired; Code 3 = target UDP port closed)." },
+            { name: "Checksum", value: `0x${toHex(icmpChecksum, 4)} (Valid)`, range: [36, 37], changed: changed.has("icmpChecksum"), desc: "RFC 1071 16-bit one's complement checksum over the ICMP header + ICMP payload (no IPv4 pseudo-header)." },
+            { name: "Rest of Header", value: `0x${restHex} (Unused · RFC 792)`, range: [38, 41], changed: false, desc: "4-byte field unused (zeroed) for ICMP Time Exceeded and Port Unreachable error messages." }
+          ]
+        };
+      } else if (l4 === "udp") {
         const udpLen = 8 + l7Bytes.length;
         l4Bytes = [...u16Bytes(srcPort), ...u16Bytes(dstPort), ...u16Bytes(udpLen), 0x00, 0x00];
         const pseudo = [...srcIp, ...dstIp, 0x00, 17, ...u16Bytes(udpLen)];
@@ -399,11 +421,11 @@
           fields: [
             { name: "Version & IHL", value: "0x45 (IPv4, 20B)", range: [14, 14], changed: false, desc: "IPv4 with 20-byte header." },
             { name: "DSCP / ECN", value: dscpEcnLabel || `0x${toHex(dscpEcn, 2)} (Best Effort)`, range: [15, 15], changed: changed.has("dscp"), desc: dscpEcnDesc || "DiffServ Code Point (6 bits) for scheduling priority + ECN (2 bits) for explicit congestion notification." },
-            { name: "Total Length", value: `${ipTotalLen} bytes`, range: [16, 17], changed: false, desc: `20B IPv4 + ${l4Len}B ${l4.toUpperCase()} + ${l7Bytes.length}B payload.` },
-            { name: "Identification", value: `0x${toHex(ipId, 4)}`, range: [18, 19], changed: false, desc: "IPv4 datagram identifier." },
-            { name: "Flags & Frag Offset", value: "0x4000 (DF)", range: [20, 21], changed: false, desc: "Don't Fragment bit set." },
+            { name: "Total Length", value: logicalIpLen ? `${ipTotalLen}B wire (Logical ${logicalIpLen}B datagram)` : `${ipTotalLen} bytes`, range: [16, 17], changed: changed.has("totalLen"), desc: logicalIpLen ? `Logical RFC 791 fragment/datagram size is ${logicalIpLen} bytes (${logicalIpLen - 20}B payload + 20B IPv4 header). Encoded compactly as ${ipTotalLen}B on the wire for clean inspection & PCAP export.` : `20B IPv4 + ${l4Len}B ${l4.toUpperCase()} + ${l7Bytes.length}B payload.` },
+            { name: "Identification", value: `0x${toHex(ipId, 4)}`, range: [18, 19], changed: false, desc: "16-bit IPv4 datagram ID. All fragments of the same original datagram share the exact same Identification value so the destination can reassemble them." },
+            { name: "Flags & Frag Offset", value: fragFlagsLabel || `0x${toHex(fragFlagsOffset, 4)} (DF)`, range: [20, 21], changed: changed.has("fragFlags"), desc: fragFlagsDesc || "Don't Fragment bit set." },
             { name: "Time to Live (TTL)", value: `${ttl} (0x${toHex(ttl, 2)})`, range: [22, 22], changed: changed.has("ttl"), desc: "Remaining hop limit. Decremented by 1 when the router forwards the packet." },
-            { name: "Protocol", value: `${l4.toUpperCase()} (${ipProtoNum})`, range: [23, 23], changed: false, desc: "Layer 4 transport protocol number." },
+            { name: "Protocol", value: `${l4.toUpperCase()} (${ipProtoNum})`, range: [23, 23], changed: false, desc: l4 === "icmp" ? "Encapsulated Layer 3/4 control protocol: ICMP (1)." : "Layer 4 transport protocol number." },
             { name: "Header Checksum", value: `0x${toHex(ipChecksum, 4)} (Valid)`, range: [24, 25], changed: changed.has("ipChecksum"), desc: "RFC 1071 IPv4 checksum. Recalculated whenever TTL, DSCP/ECN, or NAT IPs change." },
             { name: "Source IP", value: formatIp(srcIp), range: [26, 29], changed: changed.has("srcIp"), desc: "IPv4 source address. Rewritten by NAT when leaving LAN." },
             { name: "Destination IP", value: formatIp(dstIp), range: [30, 33], changed: changed.has("dstIp"), desc: "IPv4 destination address used by Input Ports for Longest Prefix Match (LPM) lookup." }

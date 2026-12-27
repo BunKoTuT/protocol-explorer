@@ -6,13 +6,13 @@
   const Wire = root.Wire || (typeof require === "function" ? require("./wire.js") : null);
   const RoutingEngine = root.RoutingEngine || (typeof require === "function" ? require("./routing.js") : null);
   const {
-    MACS, IPS,
+    MACS, IPS, toHex,
     buildDnsPayload, buildHttpPayload, buildUdpAppPayload, buildBinaryPayload,
     buildFrame, buildArpFrame, buildThreeHopTrip
   } = Wire;
 
     /* =========================================================================
-       2. BUILD ALL 21 PROTOCOLS (FULL STACK + L2 + L3 + L4/TLS + L7)
+       2. BUILD ALL 23 PROTOCOLS (FULL STACK + L2 + L3 + L4/TLS + L7)
        ========================================================================= */
     function buildUrlJourneyProtocol() {
       const nodes = [
@@ -923,6 +923,369 @@
           { label: "1. Upper Path (AS2)", startHop: 0, color: "#38bdf8" },
           { label: "2. Lower Path (AS3)", startHop: 3, color: "#fbbf24" },
           { label: `3. Select ${sim.winner}`, startHop: 5, color: "#34d399" }
+        ],
+        hops
+      };
+    }
+
+    /* Interactive IPv4 Fragmentation & Reassembly Lab (RFC 791) */
+    const fragConfig = {
+      origSize: 4000, // 1500 | 2400 | 3000 | 4000 (bytes incl. 20B IPv4 header)
+      mtu: 1500       // 1500 | 1000 | 576 (bytes)
+    };
+
+    function buildIpv4FragProtocol(cfg = fragConfig) {
+      const origSize = cfg.origSize || 4000;
+      const mtu = cfg.mtu || 1500;
+      const ipId = 0x7777;
+      const origPayload = origSize - 20;
+      const maxData = Math.floor((mtu - 20) / 8) * 8;
+
+      const fragments = [];
+      for (let off = 0; off < origPayload; off += maxData) {
+        const dataLen = Math.min(maxData, origPayload - off);
+        const totalLen = 20 + dataLen;
+        const mf = (off + dataLen < origPayload) ? 1 : 0;
+        const offsetUnits = off / 8;
+        const flagsOffset = (mf ? 0x2000 : 0x0000) | offsetUnits;
+        fragments.push({
+          index: fragments.length + 1,
+          totalLen,
+          dataLen,
+          mf,
+          offsetUnits,
+          offsetBytes: off,
+          byteEnd: off + dataLen - 1,
+          flagsOffset
+        });
+      }
+
+      const nodes = [
+        { id: "Sender", role: "192.168.1.42", mac: `Orig ${origSize} B`, x: 112, y: 132, color: "#38bdf8" },
+        { id: "Router R1", role: "203.0.113.5", mac: `Out MTU ${mtu} B`, x: 364, y: 132, color: "#fbbf24" },
+        { id: "Receiver", role: "93.184.216.34", mac: "Reassembly Host", x: 616, y: 132, color: "#34d399" }
+      ];
+      const edges = [
+        { u: "Sender", v: "Router R1", port: "MTU 4000" },
+        { u: "Router R1", v: "Receiver", port: `MTU ${mtu}` }
+      ];
+      const seqCols = [
+        { label: "Sender", x: 100, color: "#38bdf8" },
+        { label: "Router R1", x: 292, color: "#fbbf24" },
+        { label: "Receiver", x: 484, color: "#34d399" }
+      ];
+
+      const hops = [];
+
+      // Step 1: Original unfragmented datagram from Sender -> Router R1
+      const origL7 = buildUdpAppPayload([
+        {
+          name: "Original Datagram",
+          value: `${origSize}B total = 20B IPv4 header + ${origPayload}B payload (ID=0x7777)`,
+          raw: `ORIG=${origSize}B ID=7777`,
+          desc: `Transmitted with DF=0 (fragmentation allowed) across an MTU 4000B local link before hitting Router R1's ${mtu}B bottleneck.`
+        }
+      ], "IPv4 Datagram — Original Payload");
+
+      const hop0 = buildFrame({
+        id: 1, phase: 0, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "IPv4",
+        hopLabel: "Sender → Router R1", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 1,
+        srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
+        l4: "udp", srcPort: 54000, dstPort: 5000, ipId, ttl: 64,
+        fragFlagsOffset: 0x0000,
+        fragFlagsLabel: "0x0000 (DF=0, MF=0, Offset=0)",
+        fragFlagsDesc: "DF=0 permits intermediate routers to fragment this datagram if the outgoing link MTU is smaller than Total Length.",
+        logicalIpLen: origSize,
+        badgeText: `ORIG ${origSize}B`, pillText: `Orig ${origSize}B (ID=0x7777)`,
+        info: `Total=${origSize}B Payload=${origPayload}B ID=0x7777 DF=0 MF=0 Off=0`,
+        l7: origL7,
+        title: `Step 1: Sender Transmits ${origSize}-Byte Datagram (DF=0) to Router R1`,
+        desc: fragments.length > 1
+          ? `Sender puts a ${origSize}B IPv4 datagram (20B header + ${origPayload}B data, ID=0x7777) onto the local link. Router R1's outgoing link has MTU=${mtu}B, so R1 must split the payload into ${fragments.length} RFC 791 fragments (max ${maxData}B data per fragment, multiple of 8 bytes).`
+          : `Sender transmits a ${origSize}B IPv4 datagram (ID=0x7777). Because ${origSize}B ≤ outgoing MTU (${mtu}B), Router R1 can forward it intact without fragmentation!`
+      });
+      hop0.l2Step = {
+        from: "Sender", to: "Router R1", origSize, origPayload, mtu, maxData,
+        fragments, currentFragIdx: -1, receivedBytes: 0, reassembled: false
+      };
+      hops.push(hop0);
+
+      // Steps 2..(K+1): Each fragment forwarded Router R1 -> Receiver
+      let cumBytes = 0;
+      fragments.forEach((f, idx) => {
+        cumBytes += f.dataLen;
+        const isLast = idx === fragments.length - 1;
+        const isSingle = fragments.length === 1;
+        const phase = isLast ? 2 : 1;
+        const phaseColor = isLast ? "#34d399" : "#fbbf24";
+        const markerId = isLast ? "arr-green" : "arr-amber";
+        const flagClass = isLast ? "flag-ack" : "flag-origin";
+        const hexWord = `0x${toHex(f.flagsOffset, 4)}`;
+
+        const fragL7 = buildUdpAppPayload([
+          {
+            name: isSingle ? "Intact Payload" : `Fragment #${f.index} / ${fragments.length}`,
+            value: `Bytes ${f.offsetBytes}..${f.byteEnd} (${f.dataLen}B data · Total ${f.totalLen}B)`,
+            raw: `FRAG=${f.index}/${fragments.length} OFF=${f.offsetUnits}`,
+            desc: isSingle
+              ? `Forwarded whole because ${origSize}B ≤ MTU ${mtu}B.`
+              : `RFC 791 8-byte aligned slice: Offset = ${f.offsetBytes} / 8 = ${f.offsetUnits}, MF = ${f.mf} (${f.mf ? "more fragments follow" : "final fragment — triggers reassembly!"}).`
+          }
+        ], isSingle ? "IPv4 Payload (Unfragmented)" : `IPv4 Fragment #${f.index} Slice (${f.dataLen}B)`);
+
+        const frame = buildFrame({
+          id: idx + 2, phase, phaseColor, markerId, flagClass, protoLabel: "IPv4",
+          hopLabel: "Router R1 → Receiver", linkIndex: 0, dir: "fwd", fromCol: 1, toCol: 2,
+          srcMac: MACS.ROUTER_WAN, dstMac: MACS.SERVER, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
+          l4: "udp", srcPort: 54000, dstPort: 5000, ipId, ttl: 63,
+          fragFlagsOffset: f.flagsOffset,
+          fragFlagsLabel: `${hexWord} (DF=0, MF=${f.mf}, Offset=${f.offsetUnits} → ${f.offsetBytes}B)`,
+          fragFlagsDesc: `Bit 13 MF=${f.mf} (${f.mf ? "More Fragments follow" : "Last fragment of ID 0x7777"}). 13-bit Fragment Offset = ${f.offsetUnits} × 8 = byte ${f.offsetBytes} of original payload.`,
+          logicalIpLen: f.totalLen,
+          changedFields: isSingle ? ["ttl", "ipChecksum"] : ["totalLen", "fragFlags", "ttl", "ipChecksum"],
+          badgeText: isSingle ? `INTACT ${f.totalLen}B` : `FRAG #${f.index} MF=${f.mf}`,
+          pillText: isSingle ? `Intact ${f.totalLen}B ✓` : `Frag #${f.index} · ${f.totalLen}B · Off=${f.offsetUnits}`,
+          info: isSingle
+            ? `No fragmentation (${origSize}B ≤ MTU ${mtu}B) · MF=0 Off=0`
+            : `Len=${f.totalLen}B (20+${f.dataLen}) ID=0x7777 MF=${f.mf} Off=${f.offsetUnits} (${f.offsetBytes}..${f.byteEnd})`,
+          l7: fragL7,
+          title: isSingle
+            ? `Step 2: Router R1 Forwards ${origSize}B Datagram Intact (No Fragmentation)`
+            : isLast
+            ? `Step ${idx + 2}: Final Fragment #${f.index}/${fragments.length} (MF=0, Off=${f.offsetUnits}) → Reassembled ${origSize}B ✓`
+            : `Step ${idx + 2}: Router R1 Sends Fragment #${f.index}/${fragments.length} (${f.totalLen}B · MF=1, Off=${f.offsetUnits})`,
+          desc: isSingle
+            ? `Datagram size (${origSize}B) fits inside MTU=${mtu}B. Router R1 only decrements TTL (64→63), recalculates the IPv4 checksum, and forwards it whole.`
+            : isLast
+            ? `Final fragment carries the remaining ${f.dataLen}B (bytes ${f.offsetBytes}..${f.byteEnd}) with MF=0 and Offset=${f.offsetUnits} (${hexWord}). Receiver matches ID=0x7777, verifies all ${origPayload}B arrived with no gaps, and reassembles the original ${origSize}B datagram!`
+            : `Router R1 slices ${f.dataLen}B (multiple of 8: ${f.dataLen / 8}×8) starting at byte ${f.offsetBytes} (Offset=${f.offsetUnits}), sets MF=1 (bytes 20–21 = ${hexWord}), keeps ID=0x7777, and recalculates the IPv4 header checksum.`
+        });
+        frame.l2Step = {
+          from: "Router R1", to: "Receiver", origSize, origPayload, mtu, maxData,
+          fragments, currentFragIdx: idx, receivedBytes: cumBytes, reassembled: isLast
+        };
+        hops.push(frame);
+      });
+
+      const phases = fragments.length === 1
+        ? [
+            { label: "1. Orig Datagram", startHop: 0, color: "#38bdf8" },
+            { label: "2. Forward Intact", startHop: 1, color: "#34d399" }
+          ]
+        : [
+            { label: `1. Orig (${origSize}B)`, startHop: 0, color: "#38bdf8" },
+            { label: `2. Split ×${fragments.length} (MTU ${mtu})`, startHop: 1, color: "#fbbf24" },
+            { label: "3. MF=0 & Reassemble", startHop: hops.length - 1, color: "#34d399" }
+          ];
+
+      return {
+        id: "l3-ipv4-frag",
+        topology: "l2-lan",
+        l2Mode: "ipv4-frag",
+        l2Data: { nodes, edges, origSize, mtu, maxData, fragments },
+        seqCols,
+        subtitle: `L3 IPv4 Lab · ${origSize}B Datagram → MTU ${mtu}B · ${fragments.length} Fragment${fragments.length > 1 ? "s" : ""} (RFC 791)`,
+        topoTitle: `IPv4 Fragmentation & Reassembly Lab — ${origSize}B Datagram across MTU ${mtu}B Link`,
+        dimmedNodes: [],
+        phases,
+        hops
+      };
+    }
+
+    /* Interactive ICMP Traceroute Lab (TTL Hop Discovery · RFC 792) */
+    const traceConfig = {
+      firewallHop2: false // false = normal 3-hop path, true = Hop 2 drops ICMP (* * *)
+    };
+
+    function buildTracerouteProtocol(cfg = traceConfig) {
+      const fw = !!cfg.firewallHop2;
+      const IP_R1 = IPS.GATEWAY;        // 192.168.1.1
+      const IP_R2 = [100, 64, 10, 1];   // 100.64.10.1 (ISP CGNAT/Access)
+      const IP_R3 = [198, 51, 100, 2];  // 198.51.100.2 (Core Transit)
+      const IP_DST = IPS.SERVER;        // 93.184.216.34
+
+      const nodes = [
+        { id: "Your Mac", role: "192.168.1.42", mac: "UDP Probes", x: 78, y: 132, color: "#38bdf8" },
+        { id: "R1 Home", role: "192.168.1.1", mac: "Hop 1 Router", x: 222, y: 86, color: "#fbbf24" },
+        { id: "R2 ISP", role: "100.64.10.1", mac: fw ? "ICMP Firewall!" : "Hop 2 Router", x: 366, y: 178, color: fw ? "#f43f5e" : "#c084fc" },
+        { id: "R3 Core", role: "198.51.100.2", mac: "Hop 3 Router", x: 510, y: 86, color: "#2dd4bf" },
+        { id: "Target", role: "93.184.216.34", mac: "example.com", x: 654, y: 132, color: "#34d399" }
+      ];
+      const edges = [
+        { u: "Your Mac", v: "R1 Home", port: "TTL 1" },
+        { u: "R1 Home", v: "R2 ISP", port: "TTL 2" },
+        { u: "R2 ISP", v: "R3 Core", port: "TTL 3" },
+        { u: "R3 Core", v: "Target", port: "TTL 4" }
+      ];
+      const seqCols = [
+        { label: "Your Mac", x: 60, color: "#38bdf8" },
+        { label: "R1 Home", x: 176, color: "#fbbf24" },
+        { label: "R2 ISP", x: 292, color: fw ? "#f43f5e" : "#c084fc" },
+        { label: "R3 Core", x: 408, color: "#2dd4bf" },
+        { label: "Target", x: 524, color: "#34d399" }
+      ];
+
+      function buildQuotedProbe(probeFrame, origTtl, dstPort) {
+        const quotedIp = probeFrame.bytes.slice(14, 34);  // 20B original IPv4 header
+        const quotedUdp = probeFrame.bytes.slice(34, 42); // 8B original UDP header
+        return buildBinaryPayload([
+          {
+            name: "Quoted IPv4 Header (20B)",
+            value: `Orig TTL=${origTtl}, Src 192.168.1.42 → Dst 93.184.216.34`,
+            rawBytes: quotedIp,
+            desc: "RFC 792 requires ICMP error replies to quote the original 20-byte IPv4 header so the sender can match the reply to its probe."
+          },
+          {
+            name: "Quoted UDP Header (8B)",
+            value: `Orig UDP Dst Port ${dstPort} (Traceroute Probe #${origTtl})`,
+            rawBytes: quotedUdp,
+            desc: `First 8 bytes of the original UDP datagram (Dst Port ${dstPort}), allowing traceroute to compute exact per-hop RTT.`
+          }
+        ], "RFC 792 Quoted Original Datagram (28B)");
+      }
+
+      const probeSpecs = [
+        {
+          ttl: 1, port: 33434, targetNode: "R1 Home", targetCol: 1, targetIp: IP_R1, targetIpStr: "192.168.1.1",
+          targetMac: MACS.ROUTER_LAN, rtt: "1.2 ms", phase: 0, color: "#fbbf24", marker: "arr-amber",
+          isFinal: false, isBlocked: false,
+          probeTitle: "Hop 1 Probe: Send UDP Probe (TTL=1, Port 33434)",
+          probeDesc: "traceroute sends a UDP probe to 93.184.216.34:33434 with IPv4 TTL=1. R1 Home decrements TTL (1 → 0) and must discard the packet!",
+          replyTitle: "Hop 1 Discovered: R1 Home Replies ICMP Time Exceeded (Type 11, Code 0)",
+          replyDesc: "Because TTL hit 0, R1 Home (192.168.1.1) returns an RFC 792 ICMP Type 11 Code 0 message quoting the original IPv4+UDP header. Hop 1 RTT = 1.2 ms!"
+        },
+        {
+          ttl: 2, port: 33435, targetNode: "R2 ISP", targetCol: 2, targetIp: IP_R2, targetIpStr: "100.64.10.1",
+          targetMac: MACS.ISP, rtt: "8.4 ms", phase: 1, color: fw ? "#f43f5e" : "#c084fc", marker: fw ? "arr-red" : "arr-purple",
+          isFinal: false, isBlocked: fw,
+          probeTitle: "Hop 2 Probe: Send UDP Probe (TTL=2, Port 33435)",
+          probeDesc: "traceroute increments TTL to 2. R1 decrements TTL (2→1) and forwards to R2 ISP, where R2 decrements TTL (1→0).",
+          replyTitle: fw
+            ? "Hop 2 Silent Firewall: R2 ISP Drops ICMP Reply → * * * Timeout!"
+            : "Hop 2 Discovered: R2 ISP Replies ICMP Time Exceeded (Type 11, Code 0)",
+          replyDesc: fw
+            ? "R2 ISP's firewall suppresses outbound ICMP Time Exceeded replies! traceroute waits, prints '2  * * *', and STILL moves on to TTL=3 — because R2 forwards normal transit packets fine!"
+            : "R2 ISP (100.64.10.1) sends ICMP Type 11 Code 0 back to your Mac with a valid RFC 1071 ICMP checksum (no pseudo-header). Hop 2 RTT = 8.4 ms!"
+        },
+        {
+          ttl: 3, port: 33436, targetNode: "R3 Core", targetCol: 3, targetIp: IP_R3, targetIpStr: "198.51.100.2",
+          targetMac: MACS.EDGE, rtt: "19.7 ms", phase: 2, color: "#2dd4bf", marker: "arr-teal",
+          isFinal: false, isBlocked: false,
+          probeTitle: "Hop 3 Probe: Send UDP Probe (TTL=3, Port 33436)",
+          probeDesc: fw
+            ? "Even though Hop 2 printed '* * *', traceroute sends TTL=3! R1 (3→2) and R2 (2→1) forward the probe right past the firewall to R3 Core (1→0)."
+            : "traceroute increments TTL to 3. The probe survives R1 (3→2) and R2 (2→1), then expires at R3 Core (1→0).",
+          replyTitle: "Hop 3 Discovered: R3 Core Replies ICMP Time Exceeded (Type 11, Code 0)",
+          replyDesc: "R3 Core (198.51.100.2) returns ICMP Type 11 Code 0 (TTL Expired in Transit). Hop 3 RTT = 19.7 ms!"
+        },
+        {
+          ttl: 4, port: 33437, targetNode: "Target", targetCol: 4, targetIp: IP_DST, targetIpStr: "93.184.216.34",
+          targetMac: MACS.SERVER, rtt: "28.1 ms", phase: 3, color: "#34d399", marker: "arr-green",
+          isFinal: true, isBlocked: false,
+          probeTitle: "Hop 4 Probe: Send UDP Probe (TTL=4, Port 33437) → Reaches Target!",
+          probeDesc: "With TTL=4, the UDP probe reaches example.com (93.184.216.34) with TTL=1 remaining! No service listens on high UDP port 33437.",
+          replyTitle: "Destination Reached: Target Replies ICMP Port Unreachable (Type 3, Code 3) ✓",
+          replyDesc: "Because UDP port 33437 is closed, the destination OS sends ICMP Type 3 Code 3 (Port Unreachable) — telling traceroute it has reached the final target and can stop!"
+        }
+      ];
+
+      const hops = [];
+      const tableRows = [];
+
+      probeSpecs.forEach((sp, i) => {
+        const probeId = i * 2 + 1;
+        const replyId = i * 2 + 2;
+        const probePayload = buildUdpAppPayload([
+          {
+            name: `Traceroute Probe #${sp.ttl}`,
+            value: `UDP Dst Port ${sp.port} · Initial IPv4 TTL = ${sp.ttl}`,
+            raw: `TRACE_PROBE_TTL=${sp.ttl}`,
+            desc: `Unix/macOS traceroute probes unlikely high UDP ports (33434+) with incrementing TTL=${sp.ttl} to provoke ICMP errors from each router.`
+          }
+        ], `Traceroute UDP Probe (TTL=${sp.ttl})`);
+
+        const probeFrame = buildFrame({
+          id: probeId, phase: sp.phase, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-udp", protoLabel: "UDP",
+          hopLabel: `Your Mac → ${sp.targetNode}`, linkIndex: 0, dir: "fwd", fromCol: 0, toCol: sp.targetCol,
+          srcMac: MACS.CLIENT, dstMac: sp.targetMac, srcIp: IPS.CLIENT, dstIp: IP_DST,
+          l4: "udp", srcPort: 55000 + sp.ttl, dstPort: sp.port, ipId: 0x6100 + probeId, ttl: sp.ttl,
+          changedFields: sp.ttl > 1 ? ["ttl", "ipChecksum"] : [],
+          badgeText: `PROBE TTL=${sp.ttl}`, pillText: `UDP Probe (TTL=${sp.ttl})`,
+          info: `5500${sp.ttl} → ${sp.port} IPv4 TTL=${sp.ttl} (Expires at ${sp.targetNode})`,
+          l7: probePayload,
+          title: sp.probeTitle,
+          desc: sp.probeDesc
+        });
+
+        const rowsBeforeReply = [
+          ...tableRows,
+          { hop: sp.ttl, ip: "probing...", rtt: "...", note: `TTL=${sp.ttl} in flight`, state: "probing" }
+        ];
+        probeFrame.l2Step = {
+          from: "Your Mac", to: sp.targetNode, probeTtl: sp.ttl,
+          hopRows: rowsBeforeReply,
+          statusBanner: `Sending UDP Probe #${sp.ttl} (IPv4 TTL=${sp.ttl}, Dst Port ${sp.port})`
+        };
+        hops.push(probeFrame);
+
+        // Reply frame (ICMP Type 11 Code 0 OR Type 3 Code 3)
+        const quoted = buildQuotedProbe(probeFrame, sp.ttl, sp.port);
+        const icmpType = sp.isFinal ? 3 : 11;
+        const icmpCode = sp.isFinal ? 3 : 0;
+        const replyFrame = buildFrame({
+          id: replyId, phase: sp.phase, phaseColor: sp.color, markerId: sp.marker,
+          flagClass: sp.isBlocked ? "flag-drop" : sp.isFinal ? "flag-ack" : "flag-ecn",
+          protoLabel: "ICMP",
+          hopLabel: `${sp.targetNode} → Your Mac`, linkIndex: 0, dir: "fwd", fromCol: sp.targetCol, toCol: 0,
+          srcMac: sp.targetMac, dstMac: MACS.CLIENT, srcIp: sp.targetIp, dstIp: IPS.CLIENT,
+          l4: "icmp", icmpType, icmpCode, ipId: 0x6100 + replyId, ttl: 64,
+          dropped: sp.isBlocked,
+          dropReason: sp.isBlocked ? "FIREWALL (* * *)" : null,
+          badgeText: sp.isBlocked ? "ICMP BLOCKED" : sp.isFinal ? "PORT UNREACH" : "TIME EXCEED",
+          pillText: sp.isBlocked ? "✕ ICMP Dropped (* * *)" : sp.isFinal ? "ICMP T3/C3 Done ✓" : `ICMP T11/C0 (${sp.rtt})`,
+          info: sp.isBlocked
+            ? `ICMP Type 11 Code 0 dropped by R2 Firewall → traceroute prints * * *`
+            : sp.isFinal
+            ? `ICMP Type 3 Code 3 (Port Unreachable) from ${sp.targetIpStr} (${sp.rtt})`
+            : `ICMP Type 11 Code 0 (TTL Expired) from ${sp.targetIpStr} (${sp.rtt})`,
+          l7: quoted,
+          title: sp.replyTitle,
+          desc: sp.replyDesc
+        });
+
+        tableRows.push(
+          sp.isBlocked
+            ? { hop: sp.ttl, ip: "* * *", rtt: "timeout", note: "ICMP Blocked", state: "timeout" }
+            : sp.isFinal
+            ? { hop: sp.ttl, ip: sp.targetIpStr, rtt: sp.rtt, note: "Type 3/3 Done ✓", state: "done" }
+            : { hop: sp.ttl, ip: sp.targetIpStr, rtt: sp.rtt, note: "Type 11/0 TTL=0", state: "ok" }
+        );
+        replyFrame.l2Step = {
+          from: sp.targetNode, to: "Your Mac", probeTtl: sp.ttl,
+          hopRows: [...tableRows],
+          statusBanner: sp.isBlocked
+            ? `Hop 2 Firewall dropped ICMP Type 11 → * * * (Transit still works!)`
+            : sp.isFinal
+            ? `ICMP Type 3 Code 3 (Port Unreachable) → Traceroute Complete (4 Hops)!`
+            : `ICMP Type 11 Code 0 from ${sp.targetIpStr} · RTT ${sp.rtt}`
+        };
+        hops.push(replyFrame);
+      });
+
+      return {
+        id: "l3-traceroute",
+        topology: "l2-lan",
+        l2Mode: "traceroute",
+        l2Data: { nodes, edges, firewallHop2: fw },
+        seqCols,
+        subtitle: `L3 ICMP Lab · RFC 792 Traceroute · ${fw ? "Silent Firewall at Hop 2 (* * *)" : "Normal 4-Hop Internet Path"}`,
+        topoTitle: `ICMP Traceroute Lab — TTL=1, 2, 3, 4 Hop Discovery (${fw ? "Hop 2 Firewall * * *" : "Normal Path"})`,
+        dimmedNodes: [],
+        phases: [
+          { label: "1. Hop 1 (TTL=1)", startHop: 0, color: "#fbbf24" },
+          { label: fw ? "2. Hop 2 (* * *)" : "2. Hop 2 (TTL=2)", startHop: 2, color: fw ? "#f43f5e" : "#c084fc" },
+          { label: "3. Hop 3 (TTL=3)", startHop: 4, color: "#2dd4bf" },
+          { label: "4. Target (T3/C3)", startHop: 6, color: "#34d399" }
         ],
         hops
       };
@@ -2201,6 +2564,8 @@
         "l3-ospf-ls": buildOspfProtocol(ospfConfig),
         "l3-rip-dv": buildRipProtocol(ripConfig),
         "l3-bgp-path": buildBgpProtocol(bgpConfig),
+        "l3-ipv4-frag": buildIpv4FragProtocol(fragConfig),
+        "l3-traceroute": buildTracerouteProtocol(traceConfig),
         "tcp-congestion": buildTcpCongestionProtocol(ccConfig),
         "tcp-handshake": buildTcpHandshakeProtocol(),
         "tcp-teardown": buildTcpTeardownProtocol(),
@@ -2219,10 +2584,11 @@
     }
 
     const api = {
-      switchConfig, ospfConfig, ripConfig, bgpConfig, ccConfig,
+      switchConfig, ospfConfig, ripConfig, bgpConfig, fragConfig, traceConfig, ccConfig,
       buildUrlJourneyProtocol,
       buildArpProtocol, buildDhcpProtocol, buildSwitchLearningProtocol,
       buildOspfProtocol, buildRipProtocol, buildBgpProtocol,
+      buildIpv4FragProtocol, buildTracerouteProtocol,
       buildTcpCongestionProtocol, buildTcpHandshakeProtocol,
       buildTcpTeardownProtocol, buildTcpRetransmitProtocol, buildTls13HandshakeProtocol,
       buildUdpExchangeProtocol, buildUdpLossProtocol, buildUdpCorruptProtocol,

@@ -1,5 +1,5 @@
 /* =============================================================================
-   Unit Tests for Wire Encoders (js/wire.js) & All 17 Scenarios (js/scenarios.js)
+   Unit Tests for Wire Encoders (js/wire.js) & All 23 Scenarios (js/scenarios.js)
    Runs under both Node.js (`node tests/test_wire.js`) and macOS JSC (`jsc tests/test_wire.js`)
    ============================================================================= */
 if (typeof load === "function") {
@@ -28,6 +28,13 @@ function verifyIpv4Checksum(bytes) {
 function verifyL4Checksum(bytes) {
   const protoNum = bytes[23];
   const l4 = bytes.slice(34);
+  if (protoNum === 1) {
+    // RFC 792 ICMP checksum covers ICMP header + ICMP payload only (no IPv4 pseudo-header)
+    const stored = (l4[2] << 8) | l4[3];
+    const zeroed = [...l4];
+    zeroed[2] = 0; zeroed[3] = 0;
+    return stored === Wire.onesComplementChecksum(zeroed);
+  }
   const pseudo = [...bytes.slice(26, 34), 0x00, protoNum, ...Wire.u16Bytes(l4.length)];
   const chkPos = protoNum === 17 ? 6 : 16;
   const stored = (l4[chkPos] << 8) | l4[chkPos + 1];
@@ -125,11 +132,42 @@ function verifyL4Checksum(bytes) {
   assert(uj.hops[11].protoLabel === "HTTPS", "Step 12 delivers encrypted HTTPS 200 OK");
 }
 
-// 8. Sweep ALL 21 scenarios: validate Ethernet EtherType (0x0800 or 0x0806) & Checksums on every frame!
+// 8. Interactive L3 Labs: IPv4 Fragmentation (RFC 791) & ICMP Traceroute (RFC 792)
+{
+  const frag1500 = Scenarios.buildIpv4FragProtocol({ origSize: 4000, mtu: 1500 });
+  assert(frag1500.hops.length === 4, "4000B / MTU 1500 produces 1 orig + 3 fragments = 4 steps");
+  const f1Word = (frag1500.hops[1].bytes[20] << 8) | frag1500.hops[1].bytes[21];
+  const f2Word = (frag1500.hops[2].bytes[20] << 8) | frag1500.hops[2].bytes[21];
+  const f3Word = (frag1500.hops[3].bytes[20] << 8) | frag1500.hops[3].bytes[21];
+  assert(f1Word === 0x2000, "Frag #1 must have MF=1, Offset=0 (0x2000)");
+  assert(f2Word === 0x20b9, "Frag #2 must have MF=1, Offset=185 (0x20B9)");
+  assert(f3Word === 0x0172, "Frag #3 must have MF=0, Offset=370 (0x0172)");
+
+  const frag576 = Scenarios.buildIpv4FragProtocol({ origSize: 4000, mtu: 576 });
+  assert(frag576.l2Data.maxData === 552, "MTU 576 max 8-byte aligned data must be 552B");
+  assert(frag576.hops.length === 9, "4000B / MTU 576 produces 1 orig + 8 fragments = 9 steps");
+
+  const fragNoSplit = Scenarios.buildIpv4FragProtocol({ origSize: 1500, mtu: 1500 });
+  assert(fragNoSplit.hops.length === 2, "1500B / MTU 1500 requires no fragmentation (2 steps)");
+
+  const trNorm = Scenarios.buildTracerouteProtocol({ firewallHop2: false });
+  assert(trNorm.hops.length === 8, "Traceroute normal path has 8 steps (4 probe/reply pairs)");
+  assert(trNorm.hops[0].ttl === 1 && trNorm.hops[2].ttl === 2 && trNorm.hops[4].ttl === 3 && trNorm.hops[6].ttl === 4, "Traceroute probes increment TTL 1..4");
+  assert(trNorm.hops[1].bytes[23] === 1 && trNorm.hops[1].bytes[34] === 11 && trNorm.hops[1].bytes[35] === 0, "Hop 1 reply is ICMP Type 11 Code 0 (Time Exceeded)");
+  assert(trNorm.hops[7].bytes[23] === 1 && trNorm.hops[7].bytes[34] === 3 && trNorm.hops[7].bytes[35] === 3, "Final target reply is ICMP Type 3 Code 3 (Port Unreachable)");
+  assert(verifyL4Checksum(trNorm.hops[1].bytes) && verifyL4Checksum(trNorm.hops[7].bytes), "RFC 792 ICMP checksums must be valid");
+  assert(trNorm.hops[1].bytes.length === 70, "ICMP Time Exceeded frame is 70 bytes (14 Eth + 20 IP + 8 ICMP + 28 quoted IPv4/UDP)");
+
+  const trFw = Scenarios.buildTracerouteProtocol({ firewallHop2: true });
+  assert(trFw.hops[3].dropped === true, "Firewall mode drops Hop 2 ICMP reply (* * *)");
+  assert(trFw.hops[5].dropped === false && trFw.hops[7].dropped === false, "Hop 3 and Target replies still succeed past Hop 2 firewall");
+}
+
+// 9. Sweep ALL 23 scenarios: validate Ethernet EtherType (0x0800 or 0x0806) & Checksums on every frame!
 {
   const all = Scenarios.createAllProtocols();
   const ids = Object.keys(all);
-  assert(ids.length === 21, "Expected 21 total scenarios, got " + ids.length);
+  assert(ids.length === 23, "Expected 23 total scenarios, got " + ids.length);
   let totalFrames = 0;
   for (const id of ids) {
     const proto = all[id];
@@ -149,7 +187,7 @@ function verifyL4Checksum(bytes) {
       }
     }
   }
-  assert(totalFrames >= 185, "Swept at least 185 wire-accurate frames across 21 scenarios");
+  assert(totalFrames >= 197, "Swept at least 197 wire-accurate frames across 23 scenarios");
 }
 
 if (typeof print === "function") {

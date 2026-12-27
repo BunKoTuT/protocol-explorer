@@ -10,8 +10,9 @@
 (() => {
     const { u16Bytes, toHex, onesComplementChecksum } = Wire;
     const {
-      switchConfig, ospfConfig, ripConfig, bgpConfig, ccConfig,
-      buildSwitchLearningProtocol, buildOspfProtocol, buildRipProtocol, buildBgpProtocol, buildTcpCongestionProtocol,
+      switchConfig, ospfConfig, ripConfig, bgpConfig, fragConfig, traceConfig, ccConfig,
+      buildSwitchLearningProtocol, buildOspfProtocol, buildRipProtocol, buildBgpProtocol,
+      buildIpv4FragProtocol, buildTracerouteProtocol, buildTcpCongestionProtocol,
       createAllProtocols
     } = Scenarios;
 
@@ -75,6 +76,14 @@
       labSwitchBar: document.getElementById("lab-switch-bar"),
       swModeCold: document.getElementById("sw-mode-cold"),
       swModeWarm: document.getElementById("sw-mode-warm"),
+      labFragBar: document.getElementById("lab-frag-bar"),
+      fragSizeSelect: document.getElementById("frag-size-select"),
+      fragMtu1500: document.getElementById("frag-mtu-1500"),
+      fragMtu1000: document.getElementById("frag-mtu-1000"),
+      fragMtu576: document.getElementById("frag-mtu-576"),
+      labTraceBar: document.getElementById("lab-trace-bar"),
+      traceModeNormal: document.getElementById("trace-mode-normal"),
+      traceModeFw: document.getElementById("trace-mode-fw"),
       ospfSrcSelect: document.getElementById("ospf-src-select"),
       ospfPresetClassic: document.getElementById("ospf-preset-classic"),
       ospfPresetCongested: document.getElementById("ospf-preset-congested"),
@@ -364,6 +373,98 @@
             <text x="1080" y="${y + 18}" text-anchor="end" fill="${f.c}" font-size="10.8" font-weight="800" font-family="monospace">${f.v}</text>
           `;
         }).join("");
+      } else if (mode === "ipv4-frag") {
+        el.rtCanvasTitle.textContent = "IPv4 FRAGMENTATION & REASSEMBLY · RFC 791";
+        el.rtCanvasSub.textContent = `Orig ${st.origSize}B → Out MTU ${st.mtu}B (Max Data ${st.maxData}B/frag)`;
+        const bannerText = st.currentFragIdx < 0
+          ? `Original ${st.origSize}B Datagram (ID=0x7777, DF=0) → Checking MTU ${st.mtu}B`
+          : st.fragments.length === 1
+          ? `No Fragmentation Needed (${st.origSize}B ≤ MTU ${st.mtu}B) · Forwarded Intact ✓`
+          : st.reassembled
+          ? `Frag #${st.fragments.length}/${st.fragments.length} (MF=0) Arrived → Reassembled ${st.origSize}B ✓`
+          : `Frag #${st.currentFragIdx + 1}/${st.fragments.length}: ${st.fragments[st.currentFragIdx].totalLen}B · MF=1 · Off=${st.fragments[st.currentFragIdx].offsetUnits} (×8B)`;
+        el.rtExtra.innerHTML = `
+          <rect x="26" y="240" width="486" height="22" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="269" y="254.5" text-anchor="middle" fill="#f1f5f9" font-size="9.4" font-weight="700" font-family="monospace">${bannerText}</text>
+        `;
+        el.rtTableTitle.textContent = "RFC 791 FRAGMENTATION TABLE (ID=0x7777)";
+        el.rtTableBadge.textContent = `${st.fragments.length} FRAG${st.fragments.length > 1 ? "S" : ""}`;
+        const rowH = st.fragments.length > 5 ? 19 : 26;
+        let tbl = `
+          <rect x="758" y="42" width="334" height="20" rx="5" fill="#151e31" />
+          <text x="768" y="55.5" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">#</text>
+          <text x="794" y="55.5" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">LEN</text>
+          <text x="844" y="55.5" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">DATA</text>
+          <text x="900" y="55.5" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">MF</text>
+          <text x="936" y="55.5" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">OFFSET</text>
+          <text x="1084" y="55.5" text-anchor="end" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">HEX 20-21</text>
+        `;
+        st.fragments.forEach((f, idx) => {
+          const y = 66 + idx * rowH;
+          const isCur = idx === st.currentFragIdx;
+          const isDone = idx < st.currentFragIdx;
+          const bg = isCur ? "rgba(251,191,36,0.18)" : isDone ? "rgba(52,211,153,0.10)" : "rgba(15,23,42,0.55)";
+          const stroke = isCur ? hop.phaseColor : isDone ? "#34d399" : "#1e293b";
+          const txtY = y + (rowH > 22 ? 15.5 : 12.5);
+          const fSize = rowH > 22 ? 9.6 : 8.8;
+          tbl += `
+            <rect x="758" y="${y}" width="334" height="${rowH - 3}" rx="5" fill="${bg}" stroke="${stroke}" stroke-width="${isCur ? 1.4 : 0.9}" />
+            <text x="768" y="${txtY}" fill="${isCur ? "#fbbf24" : "#cbd5e1"}" font-size="${fSize}" font-weight="800" font-family="monospace">${f.index}</text>
+            <text x="794" y="${txtY}" fill="#f8fafc" font-size="${fSize}" font-weight="700" font-family="monospace">${f.totalLen}B</text>
+            <text x="844" y="${txtY}" fill="#94a3b8" font-size="${fSize}" font-family="monospace">${f.dataLen}B</text>
+            <text x="904" y="${txtY}" fill="${f.mf ? "#fbbf24" : "#34d399"}" font-size="${fSize}" font-weight="800" font-family="monospace">${f.mf}</text>
+            <text x="936" y="${txtY}" fill="#38bdf8" font-size="${fSize}" font-weight="700" font-family="monospace">${f.offsetUnits} (${f.offsetBytes}B)</text>
+            <text x="1084" y="${txtY}" text-anchor="end" fill="${isCur ? "#fde68a" : "#c084fc"}" font-size="${fSize}" font-weight="700" font-family="monospace">0x${toHex(f.flagsOffset, 4)}</text>
+          `;
+        });
+        const pct = Math.min(1, st.receivedBytes / Math.max(1, st.origPayload));
+        const barW = Math.round(330 * pct);
+        tbl += `
+          <rect x="758" y="230" width="334" height="24" rx="6" fill="#0d1526" stroke="${st.reassembled ? "#34d399" : "#24314a"}" stroke-width="1.2" />
+          ${barW > 0 ? `<rect x="760" y="232" width="${barW}" height="20" rx="5" fill="${st.reassembled ? "rgba(52,211,153,0.28)" : "rgba(56,189,248,0.24)"}" />` : ""}
+          <text x="925" y="245.5" text-anchor="middle" fill="${st.reassembled ? "#6ee7b7" : "#e2e8f0"}" font-size="9.4" font-weight="800" font-family="monospace">REASSEMBLY: ${st.receivedBytes} / ${st.origPayload} B${st.reassembled ? " · COMPLETE ✓" : ""}</text>
+        `;
+        el.rtTableBody.innerHTML = tbl;
+      } else if (mode === "traceroute") {
+        el.rtCanvasTitle.textContent = "ICMP TRACEROUTE · TTL=1, 2, 3, 4 HOP DISCOVERY";
+        el.rtCanvasSub.textContent = `RFC 792 · ${data.firewallHop2 ? "Hop 2 Firewall (* * *)" : "Normal 4-Hop Internet Path"}`;
+        el.rtExtra.innerHTML = `
+          <rect x="26" y="240" width="520" height="22" rx="6" fill="rgba(163,230,53,0.10)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="286" y="254.5" text-anchor="middle" fill="#f1f5f9" font-size="9.3" font-weight="700" font-family="monospace">${st.statusBanner}</text>
+        `;
+        el.rtTableTitle.textContent = "TERMINAL · traceroute -n example.com";
+        el.rtTableBadge.textContent = `TTL ${st.probeTtl} / 4`;
+        let tbl = `
+          <rect x="758" y="42" width="334" height="22" rx="5" fill="#070c18" stroke="#1e293b" stroke-width="1" />
+          <text x="768" y="56.5" fill="#a3e635" font-size="9.2" font-weight="700" font-family="monospace">$ traceroute -n 93.184.216.34</text>
+        `;
+        for (let idx = 0; idx < 4; idx++) {
+          const y = 70 + idx * 34;
+          const row = st.hopRows[idx];
+          if (!row) {
+            tbl += `
+              <rect x="758" y="${y}" width="334" height="28" rx="6" fill="rgba(15,23,42,0.4)" stroke="#1e293b" stroke-dasharray="3 3" />
+              <text x="770" y="${y + 18}" fill="#475569" font-size="10" font-family="monospace">${idx + 1}   (pending TTL=${idx + 1} probe...)</text>
+            `;
+          } else {
+            const isCur = idx === st.hopRows.length - 1;
+            const col = row.state === "timeout" ? "#fb7185" : row.state === "done" ? "#34d399" : row.state === "probing" ? "#38bdf8" : "#a3e635";
+            const bg = row.state === "timeout" ? "rgba(244,63,94,0.14)" : row.state === "done" ? "rgba(52,211,153,0.14)" : isCur ? "rgba(56,189,248,0.12)" : "rgba(15,23,42,0.68)";
+            tbl += `
+              <rect x="758" y="${y}" width="334" height="28" rx="6" fill="${bg}" stroke="${isCur ? col : "#24314a"}" stroke-width="${isCur ? 1.4 : 1}" />
+              <text x="768" y="${y + 18}" fill="${col}" font-size="10.2" font-weight="800" font-family="monospace">${row.hop}</text>
+              <text x="788" y="${y + 18}" fill="${row.state === "timeout" ? "#fda4af" : "#f8fafc"}" font-size="10" font-weight="700" font-family="monospace">${row.ip}</text>
+              <text x="932" y="${y + 18}" fill="${col}" font-size="9.5" font-weight="700" font-family="monospace">${row.rtt}</text>
+              <text x="1084" y="${y + 18}" text-anchor="end" fill="#94a3b8" font-size="8.8" font-weight="700" font-family="monospace">${row.note}</text>
+            `;
+          }
+        }
+        tbl += `
+          <rect x="758" y="210" width="334" height="46" rx="7" fill="#0d1526" stroke="#24314a" stroke-width="1" />
+          <text x="770" y="227" fill="#a3e635" font-size="9.1" font-weight="700" font-family="monospace">• Type 11 / Code 0 → Router TTL expired (1→0)</text>
+          <text x="770" y="244" fill="#34d399" font-size="9.1" font-weight="700" font-family="monospace">• Type 3  / Code 3 → Target UDP port closed (Stop!)</text>
+        `;
+        el.rtTableBody.innerHTML = tbl;
       } else {
         // Switch Self-Learning MAC Forwarding Table
         el.rtCanvasTitle.textContent = "ETHERNET L2 SWITCH · SELF-LEARNING MAC TABLE";
@@ -962,22 +1063,33 @@
       el.brandSub.textContent = proto.subtitle;
       el.topologyTitle.textContent = proto.topoTitle;
       el.seqPanelTitle.textContent =
-        proto.topology === "l2-lan" ? `${proto.seqCols.length}-Column LAN Diagram`
+        proto.topology === "l2-lan"
+          ? `${proto.seqCols.length}-Column ${(proto.l2Mode === "ipv4-frag" || proto.l2Mode === "traceroute") ? "L3" : proto.l2Mode === "url-journey" ? "Full-Stack" : "LAN"} Diagram`
         : proto.topology === "l3-routing" ? `${proto.seqCols.length}-Column Routing Diagram`
         : proto.topology === "tcp-cc" ? "2-Column RTT Diagram"
         : proto.topology === "4node" ? "4-Column Sequence Diagram"
         : proto.topology === "dns" ? "5-Column Sequence Diagram"
         : "6-Column Sequence Diagram";
+      if (proto.topology === "l2-lan") {
+        TOPO_LINKS["l2-lan"][0].label =
+          proto.l2Mode === "ipv4-frag" ? "L3 IPv4 Fragmentation"
+          : proto.l2Mode === "traceroute" ? "L3 ICMP Traceroute"
+          : proto.l2Mode === "url-journey" ? "Full-Stack L2 → L7"
+          : "L2 Ethernet LAN";
+      }
       const unitPlural = proto.topology === "tcp-cc" ? "RTTs" : (proto.topology === "dns" || proto.topology === "l3-routing" || proto.topology === "l2-lan") ? "Steps" : "Hops";
       el.capturePanelTitle.textContent = `Packet Capture Table (${hops.length} ${unitPlural})`;
 
-      const hasLab = proto.topology === "tcp-cc" || proto.topology === "l3-routing" || proto.id === "l2-switch-learning";
+      const hasLab = proto.topology === "tcp-cc" || proto.topology === "l3-routing"
+        || proto.id === "l2-switch-learning" || proto.id === "l3-ipv4-frag" || proto.id === "l3-traceroute";
       el.labControls.hidden = !hasLab;
       el.labCcBar.hidden    = proto.id !== "tcp-congestion";
       el.labOspfBar.hidden  = proto.id !== "l3-ospf-ls";
       el.labRipBar.hidden   = proto.id !== "l3-rip-dv";
       el.labBgpBar.hidden   = proto.id !== "l3-bgp-path";
       el.labSwitchBar.hidden = proto.id !== "l2-switch-learning";
+      el.labFragBar.hidden  = proto.id !== "l3-ipv4-frag";
+      el.labTraceBar.hidden = proto.id !== "l3-traceroute";
 
       el.topoL3Routing.style.display = (proto.topology === "l3-routing" || proto.topology === "l2-lan") ? "block" : "none";
       el.topoTcpCc.style.display     = proto.topology === "tcp-cc"     ? "block" : "none";
@@ -1305,16 +1417,19 @@
       const ipRecalc = onesComplementChecksum(ipHdr);
       const ipValid = ipStored === ipRecalc;
 
-      // Recompute L4 (UDP or TCP) RFC 1071 checksum using live wire bytes
+      // Recompute L4 (UDP, ICMP, or TCP) RFC 1071 checksum using live wire bytes
       const protoNum = bytes[23];
-      const l4Proto = protoNum === 17 ? "UDP" : "TCP";
+      const l4Proto = protoNum === 17 ? "UDP" : protoNum === 1 ? "ICMP" : "TCP";
       const l4Slice = bytes.slice(34);
       const pseudo = [...bytes.slice(26, 34), 0x00, protoNum, ...u16Bytes(l4Slice.length)];
-      const chkPos = protoNum === 17 ? 6 : 16;
+      const chkPos = protoNum === 17 ? 6 : protoNum === 1 ? 2 : 16;
       const l4Stored = (l4Slice[chkPos] << 8) | l4Slice[chkPos + 1];
       const l4Zero = [...l4Slice];
       l4Zero[chkPos] = 0; l4Zero[chkPos + 1] = 0;
-      const l4Recalc = onesComplementChecksum([...pseudo, ...l4Zero]);
+      // RFC 792: ICMP checksum covers ICMP header + payload only (no IPv4 pseudo-header)
+      const l4Recalc = protoNum === 1
+        ? onesComplementChecksum(l4Zero)
+        : onesComplementChecksum([...pseudo, ...l4Zero]);
       const l4Valid = l4Stored === l4Recalc;
 
       return { bytes, anyFlipped, ipValid, ipStored, ipRecalc, l4Proto, l4Valid, l4Stored, l4Recalc };
@@ -1344,8 +1459,8 @@
 
       // Dynamic Layer Legend
       const layerColors = {
-        eth: "var(--layer-eth)", arp: "var(--layer-arp)", ip: "var(--layer-ip)", tcp: "var(--layer-tcp)",
-        udp: "var(--layer-udp)", dns: "var(--layer-dns)", http: "var(--layer-http)",
+        eth: "var(--layer-eth)", arp: "var(--layer-arp)", ip: "var(--layer-ip)", icmp: "var(--layer-icmp)",
+        tcp: "var(--layer-tcp)", udp: "var(--layer-udp)", dns: "var(--layer-dns)", http: "var(--layer-http)",
         data: "var(--layer-data)"
       };
       el.hexLegend.innerHTML = hop.layers.map(l => `
@@ -1369,7 +1484,7 @@
                   if (layer.id === "ip" && f.name === "Header Checksum" && !live.ipValid) {
                     displayVal = `0x${toHex(live.ipStored, 4)} (INVALID! Recalc 0x${toHex(live.ipRecalc, 4)})`;
                     isCorrupt = true;
-                  } else if ((layer.id === "udp" || layer.id === "tcp") && f.name === "Checksum" && !live.l4Valid) {
+                  } else if ((layer.id === "udp" || layer.id === "tcp" || layer.id === "icmp") && f.name === "Checksum" && !live.l4Valid) {
                     displayVal = `0x${toHex(live.l4Stored, 4)} (INVALID! Recalc 0x${toHex(live.l4Recalc, 4)})`;
                     isCorrupt = true;
                   } else {
@@ -1434,7 +1549,7 @@
 
       el.decodePane.querySelectorAll(".field-row.highlighted").forEach(n => n.classList.remove("highlighted"));
       el.hexGrid.querySelectorAll(".hex-byte, .ascii-char").forEach(n => {
-        n.classList.remove("active-eth", "active-arp", "active-ip", "active-tcp", "active-udp", "active-dns", "active-http", "active-data");
+        n.classList.remove("active-eth", "active-arp", "active-ip", "active-icmp", "active-tcp", "active-udp", "active-dns", "active-http", "active-data");
       });
 
       if (!activeRange) {
@@ -1760,7 +1875,7 @@
     const GROUP_META = [
       { match: /Full Stack/i,    short: "Full Stack · End-to-End", tag: "ALL", tone: "full" },
       { match: /Link Layer/i,    short: "Link Layer · LAN (L2)",   tag: "L2", tone: "purple" },
-      { match: /Control Plane/i, short: "Routing (Control Plane)", tag: "L3", tone: "amber" },
+      { match: /Network Layer|Control Plane/i, short: "Network · Routing & IPv4", tag: "L3", tone: "amber" },
       { match: /Transport/i,     short: "Transport · TCP & UDP",   tag: "L4", tone: "emerald" },
       { match: /Transparent/i,   short: "Web Cache · Transparent", tag: "L7", tone: "teal" },
       { match: /Explicit/i,      short: "Web Cache · Explicit",    tag: "L7", tone: "teal" },
@@ -2004,11 +2119,13 @@
       });
 
 
-      // L3 Control Plane Interactive Lab Controls (OSPF, RIP, BGP)
+      // L3 Interactive Lab Controls (OSPF, RIP, BGP, IPv4 Fragmentation, ICMP Traceroute)
       function rebuildL3Protocol(id) {
         if (id === "l3-ospf-ls") PROTOCOLS[id] = buildOspfProtocol(ospfConfig);
         else if (id === "l3-rip-dv") PROTOCOLS[id] = buildRipProtocol(ripConfig);
         else if (id === "l3-bgp-path") PROTOCOLS[id] = buildBgpProtocol(bgpConfig);
+        else if (id === "l3-ipv4-frag") PROTOCOLS[id] = buildIpv4FragProtocol(fragConfig);
+        else if (id === "l3-traceroute") PROTOCOLS[id] = buildTracerouteProtocol(traceConfig);
         if (state.protocolId !== id) return;
         const hops = getHops();
         state.hopIndex = Math.min(state.hopIndex, hops.length - 1);
@@ -2053,6 +2170,33 @@
           el.bgpPolicyLp.classList.toggle("active", bgpConfig.policy === "localpref");
           state.hopIndex = 0; state.progress = 0;
           rebuildL3Protocol("l3-bgp-path");
+        });
+      });
+
+      // IPv4 Fragmentation & Reassembly Lab Controls
+      el.fragSizeSelect.addEventListener("change", () => {
+        fragConfig.origSize = parseInt(el.fragSizeSelect.value, 10);
+        state.hopIndex = 0; state.progress = 0;
+        rebuildL3Protocol("l3-ipv4-frag");
+      });
+
+      [el.fragMtu1500, el.fragMtu1000, el.fragMtu576].forEach(btn => {
+        btn.addEventListener("click", () => {
+          fragConfig.mtu = parseInt(btn.dataset.fragMtu, 10);
+          [el.fragMtu1500, el.fragMtu1000, el.fragMtu576].forEach(b => b.classList.toggle("active", b === btn));
+          state.hopIndex = 0; state.progress = 0;
+          rebuildL3Protocol("l3-ipv4-frag");
+        });
+      });
+
+      // ICMP Traceroute Lab Controls
+      [el.traceModeNormal, el.traceModeFw].forEach(btn => {
+        btn.addEventListener("click", () => {
+          traceConfig.firewallHop2 = btn.dataset.traceMode === "fw";
+          el.traceModeNormal.classList.toggle("active", !traceConfig.firewallHop2);
+          el.traceModeFw.classList.toggle("active", traceConfig.firewallHop2);
+          state.hopIndex = 0; state.progress = 0;
+          rebuildL3Protocol("l3-traceroute");
         });
       });
 
@@ -2107,7 +2251,9 @@
         );
         const pcapBytes = buildPcapBytes(frames);
         const blob = new Blob([pcapBytes], { type: "application/vnd.tcpdump.pcap" });
-        const suffix = proto.id === "tcp-congestion" ? `-${ccConfig.algo}` : "";
+        const suffix = proto.id === "tcp-congestion" ? `-${ccConfig.algo}`
+          : proto.id === "l3-ipv4-frag" ? `-mtu${fragConfig.mtu}`
+          : proto.id === "l3-traceroute" && traceConfig.firewallHop2 ? "-fw" : "";
         const filename = `${proto.id}${suffix}.pcap`;
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");

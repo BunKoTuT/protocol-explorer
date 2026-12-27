@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Interactive, byte-accurate visualizations &amp; labs across the full OSI stack: L2 (ARP, DHCP, Switch), L3 (OSPF, RIP, BGP), L4 (TCP, TLS 1.3, UDP) &amp; L7 (DNS, Web Cache)." />
+  <meta name="description" content="Interactive, byte-accurate visualizations &amp; labs across the full OSI stack: L2 (ARP, DHCP, Switch), L3 (OSPF, RIP, BGP, IPv4 Fragmentation, ICMP Traceroute), L4 (TCP, TLS 1.3, UDP) &amp; L7 (DNS, Web Cache)." />
   <title>Protocol Explorer · Interactive Networking Visualizer</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23c084fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Ccircle cx='9' cy='16' r='3' fill='%23fff'/%3E%3Ccircle cx='23' cy='9' r='3' fill='%23fff'/%3E%3Ccircle cx='23' cy='23' r='3' fill='%23fff'/%3E%3Cpath d='M9 16L23 9M9 16L23 23' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css?v=9" />
+  <link rel="stylesheet" href="./styles.css?v=10" />
 </head>
 <body>
   <div class="layout">
@@ -58,10 +58,12 @@
               <option value="l2-dhcp">DHCP DORA Lease: Discover → Offer → Request → ACK (4 Steps)</option>
               <option value="l2-switch-learning">Switch Self-Learning: MAC Table &amp; Flooding (Interactive · 5 Steps)</option>
             </optgroup>
-            <optgroup label="Network Layer (L3) — Routing (Control Plane)">
+            <optgroup label="Network Layer (L3) — Routing &amp; IPv4 Labs">
               <option value="l3-ospf-ls">Link-State Routing: OSPF &amp; Dijkstra SPF (Interactive · 7 Steps)</option>
               <option value="l3-rip-dv">Distance-Vector: RIP &amp; Poisoned Reverse (Interactive · Loop Lab)</option>
               <option value="l3-bgp-path">Inter-AS Routing: BGP Path-Vector &amp; Policy (Interactive · 6 Steps)</option>
+              <option value="l3-ipv4-frag">IPv4 Fragmentation &amp; Reassembly Lab (Interactive · MTU)</option>
+              <option value="l3-traceroute">ICMP Traceroute: TTL Hop Discovery Lab (Interactive · 8 Steps)</option>
             </optgroup>
             <optgroup label="Transport Layer (L4)">
               <option value="tcp-congestion">TCP Congestion Control Lab: Tahoe vs Reno (Interactive · 14 RTTs)</option>
@@ -237,6 +239,39 @@
               <div class="seg" role="group" aria-label="Switch table state">
                 <button id="sw-mode-cold" class="lab-seg-btn active" type="button" data-sw-mode="cold">Cold Start (Empty Table → Learn &amp; Flood)</button>
                 <button id="sw-mode-warm" class="lab-seg-btn" type="button" data-sw-mode="warm">Warm MAC Table (Direct Unicast · 0 Floods)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- L3 IPv4 Fragmentation & Reassembly Lab Controls -->
+          <div id="lab-frag-bar" class="lab-subbar" hidden>
+            <label class="lab-group">
+              <span class="lab-label">Original Datagram</span>
+              <select id="frag-size-select" class="lab-select" aria-label="Original IPv4 datagram size">
+                <option value="1500">1500 B (No Split @ 1500)</option>
+                <option value="2400">2400 B (2380B Payload)</option>
+                <option value="3000">3000 B (2980B Payload)</option>
+                <option value="4000" selected>4000 B (3980B Payload)</option>
+              </select>
+            </label>
+
+            <div class="lab-group">
+              <span class="lab-label">Bottleneck Link MTU</span>
+              <div class="seg" role="group" aria-label="Bottleneck MTU">
+                <button id="frag-mtu-1500" class="lab-seg-btn active" type="button" data-frag-mtu="1500">1500 B (Ethernet)</button>
+                <button id="frag-mtu-1000" class="lab-seg-btn" type="button" data-frag-mtu="1000">1000 B (Tunnel)</button>
+                <button id="frag-mtu-576" class="lab-seg-btn" type="button" data-frag-mtu="576">576 B (Min IPv4)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- L3 ICMP Traceroute Lab Controls -->
+          <div id="lab-trace-bar" class="lab-subbar" hidden>
+            <div class="lab-group">
+              <span class="lab-label">Internet Path Condition</span>
+              <div class="seg" role="group" aria-label="Traceroute path mode">
+                <button id="trace-mode-normal" class="lab-seg-btn active" type="button" data-trace-mode="normal">Normal 4-Hop Internet Path (All Replies)</button>
+                <button id="trace-mode-fw" class="lab-seg-btn" type="button" data-trace-mode="fw">Silent Firewall at Hop 2 (* * * Timeout)</button>
               </div>
             </div>
           </div>
@@ -765,10 +800,10 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./js/wire.js?v=9"></script>
-  <script src="./js/pcap.js?v=9"></script>
-  <script src="./js/routing.js?v=9"></script>
-  <script src="./js/scenarios.js?v=9"></script>
-  <script src="./app.js?v=9"></script>
+  <script src="./js/wire.js?v=10"></script>
+  <script src="./js/pcap.js?v=10"></script>
+  <script src="./js/routing.js?v=10"></script>
+  <script src="./js/scenarios.js?v=10"></script>
+  <script src="./app.js?v=10"></script>
 </body>
 </html>

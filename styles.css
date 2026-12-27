@@ -37,6 +37,7 @@
   --layer-http: #2dd4bf; --layer-http-bg: rgba(45, 212, 191, 0.12); --layer-http-border: rgba(45, 212, 191, 0.35);
   --layer-data: #fb923c; --layer-data-bg: rgba(251, 146, 60, 0.12); --layer-data-border: rgba(251, 146, 60, 0.35);
   --layer-arp: #f472b6;  --layer-arp-bg: rgba(244, 114, 182, 0.12); --layer-arp-border: rgba(244, 114, 182, 0.38);
+  --layer-icmp: #a3e635; --layer-icmp-bg: rgba(163, 230, 53, 0.12); --layer-icmp-border: rgba(163, 230, 53, 0.38);
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -663,6 +664,7 @@ kbd {
 .layer-http .layer-header { background: var(--layer-http-bg); color: var(--layer-http); border-bottom: 1px solid var(--layer-http-border); }
 .layer-data .layer-header { background: var(--layer-data-bg); color: var(--layer-data); border-bottom: 1px solid var(--layer-data-border); }
 .layer-arp  .layer-header { background: var(--layer-arp-bg);  color: var(--layer-arp);  border-bottom: 1px solid var(--layer-arp-border); }
+.layer-icmp .layer-header { background: var(--layer-icmp-bg); color: var(--layer-icmp); border-bottom: 1px solid var(--layer-icmp-border); }
 
 .layer-card.collapsed .layer-header { border-bottom: none; }
 .layer-card.collapsed .layer-fields { display: none; }
@@ -704,6 +706,7 @@ kbd {
 .layer-http .field-row.highlighted { background: rgba(45, 212, 191, 0.18);  border-left-color: var(--layer-http); }
 .layer-data .field-row.highlighted { background: rgba(251, 146, 60, 0.18);  border-left-color: var(--layer-data); }
 .layer-arp  .field-row.highlighted { background: rgba(244, 114, 182, 0.18); border-left-color: var(--layer-arp); }
+.layer-icmp .field-row.highlighted { background: rgba(163, 230, 53, 0.18);  border-left-color: var(--layer-icmp); }
 
 .field-left {
   display: flex;
@@ -837,6 +840,7 @@ kbd {
 .hex-byte.layer-http { color: #5eead4; background: rgba(45, 212, 191, 0.07); }
 .hex-byte.layer-data { color: #fdba74; background: rgba(251, 146, 60, 0.07); }
 .hex-byte.layer-arp  { color: #f9a8d4; background: rgba(244, 114, 182, 0.08); }
+.hex-byte.layer-icmp { color: #bef264; background: rgba(163, 230, 53, 0.08); }
 
 .hex-byte.active-eth  { background: #f59e0b !important; color: #090d16 !important; font-weight: 700; }
 .hex-byte.active-ip   { background: #38bdf8 !important; color: #090d16 !important; font-weight: 700; }
@@ -846,6 +850,7 @@ kbd {
 .hex-byte.active-http { background: #2dd4bf !important; color: #090d16 !important; font-weight: 700; }
 .hex-byte.active-data { background: #fb923c !important; color: #090d16 !important; font-weight: 700; }
 .hex-byte.active-arp  { background: #f472b6 !important; color: #090d16 !important; font-weight: 700; }
+.hex-byte.active-icmp { background: #a3e635 !important; color: #090d16 !important; font-weight: 700; }
 
 .hex-ascii {
   display: grid;
@@ -871,6 +876,7 @@ kbd {
 .ascii-char.active-http { background: rgba(45, 212, 191, 0.35);  color: #ccfbf1; font-weight: 700; }
 .ascii-char.active-data { background: rgba(251, 146, 60, 0.35);  color: #ffedd5; font-weight: 700; }
 .ascii-char.active-arp  { background: rgba(244, 114, 182, 0.35); color: #fce7f3; font-weight: 700; }
+.ascii-char.active-icmp { background: rgba(163, 230, 53, 0.35);  color: #ecfccb; font-weight: 700; }
 
 /* ---------------- 9. Overrides for components ---------------- */
 .seq-arrow-group text {
