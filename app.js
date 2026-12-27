@@ -548,720 +548,176 @@
     /* =========================================================================
        2. BUILD ALL 17 PROTOCOLS (ROUTER DATA PLANE, TCP, UDP, DNS, WEB CACHE)
        ========================================================================= */
-    function buildRouterInputProtocol() {
-      // Exact Kurose & Ross Input Port Queuing / HOL Blocking 3x3 example (Screenshot 1):
-      // t: In1=[Red1, Blue2], In2=[Blue1], In3=[Red2, Green1]
-      const redDst   = [200, 23, 18, 10]; // Matches 200.23.18.0/23 (LPM beats /21) -> Out 1 (Red)
-      const blueDst  = [200, 23, 24, 55]; // Matches 200.23.24.0/22 -> Out 2 (Blue)
-      const greenDst = [200, 23, 30, 88]; // Matches 200.23.30.0/24 -> Out 3 (Green)
+    /* Interactive TCP Congestion Control Lab configuration */
+    const ccConfig = {
+      algo: "reno",       // "reno" | "tahoe"
+      initSsthresh: 8,    // 4..16 MSS
+      dupRound: 8,        // 0 = none, or 4..12
+      rtoRound: 12,       // 0 = none, or 5..13
+      totalRounds: 14
+    };
 
-      const mk = (tag, txt, desc) => buildUdpAppPayload([{ name: "3×3 Switch Pkt", value: tag, raw: txt, desc }], `Router 3×3 Payload (${tag})`);
+    function buildTcpCongestionProtocol(cfg = ccConfig) {
+      const MSS = 1460;
+      const rounds = [];
+      let cwnd = 1;
+      let ssthresh = cfg.initSsthresh;
+      let seq = 1001;
 
-      const hops = [
-        buildFrame({
-          id: 1, phase: 0, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "IN-Q/LPM",
-          hopLabel: "In 1 → Out 1 (Red)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 3,
-          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 1, 1], dstIp: redDst,
-          l4: "udp", srcPort: 40001, dstPort: 8000, ipId: 0xa101, ttl: 63,
-          badgeText: "t: RED #1", pillText: "RED #1 (In1→Out1)", info: "Time t: In 1 LPM (/23 beats /21) → Red #1 wins Out 1",
-          l7: mk("RED #1 (In 1 → Out 1)", "RED-1:LPM=/23", "Time t: Input 1 runs Longest Prefix Match (200.23.18.0/23 beats /21) and transfers Red #1 to Output Port 1."),
-          changedFields: ["ttl", "ipChecksum"],
-          title: "Time t · Step 1: In 1 Transfers Red #1 → Out 1 (Longest Prefix Match /23)",
-          desc: "At time t, Input 1 holds [Red #1, Blue #2], Input 2 holds [Blue #1], and Input 3 holds [Red #2, Green #1]. Input 1's Red #1 matches 200.23.18.0/23 and wins access to Output Port 1."
-        }),
-        buildFrame({
-          id: 2, phase: 0, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "IN-Q/LPM",
-          hopLabel: "In 2 → Out 2 (Blue)", linkIndex: 3, dir: "fwd", fromCol: 1, toCol: 4,
-          srcMac: MACS.LOCAL_CACHE, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 2, 1], dstIp: blueDst,
-          l4: "udp", srcPort: 40002, dstPort: 8000, ipId: 0xa102, ttl: 63,
-          badgeText: "t: BLUE #1", pillText: "BLUE #1 (In2→Out2)", info: "Time t: No conflict! In 2 transfers Blue #1 → Out 2 in parallel",
-          l7: mk("BLUE #1 (In 2 → Out 2)", "BLUE-1:OUT2", "Time t: Input 2's Blue #1 targets Output Port 2 with no contention, crossing the fabric in parallel with Red #1."),
-          changedFields: ["ttl", "ipChecksum"],
-          title: "Time t · Step 2: In 2 Transfers Blue #1 → Out 2 (No Contention)",
-          desc: "Also at time t, Input 2's Blue #1 targets Output Port 2 (Blue). Because Output 2 has no contention, Blue #1 crosses the fabric smoothly."
-        }),
-        buildFrame({
-          id: 3, phase: 1, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-drop", protoLabel: "HOL BLOCK",
-          hopLabel: "In 3 ✕ Out 1 (Busy!)", linkIndex: 4, dir: "fwd", fromCol: 2, toCol: 3,
-          srcMac: MACS.LOCAL_DNS, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 3, 1], dstIp: redDst,
-          l4: "udp", srcPort: 40003, dstPort: 8000, ipId: 0xa103, ttl: 63,
-          badgeText: "t: BLOCKED", pillText: "✕ RED #2 BLOCKED", info: "Output Port 1 Contention! Lower Red #2 BLOCKED at In 3",
-          l7: mk("RED #2 (BLOCKED!)", "RED-2:CONTENTION", "Output Port Contention: Only ONE Red datagram can enter Output 1 per slot. Lower Red #2 must stay queued at Input 3!"),
-          dropped: true, dropReason: "OUT 1 BUSY (WAIT)",
-          title: "Time t · Step 3: Output Port Contention — Lower Red #2 is BLOCKED!",
-          desc: "Only ONE Red datagram can be transferred to Output 1 at time t! Input 3's Red #2 is BLOCKED and must remain at the front of Input 3's queue—trapping Green #1 right behind it!"
-        }),
-        buildFrame({
-          id: 4, phase: 2, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "IN-Q/LPM",
-          hopLabel: "In 1 → Out 2 (Blue)", linkIndex: 1, dir: "fwd", fromCol: 0, toCol: 4,
-          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 1, 2], dstIp: blueDst,
-          l4: "udp", srcPort: 40004, dstPort: 8000, ipId: 0xa104, ttl: 63,
-          badgeText: "t+1: BLUE #2", pillText: "BLUE #2 (In1→Out2)", info: "Time t+1: In 1 advances! Blue #2 crosses diagonally → Out 2",
-          l7: mk("BLUE #2 (In 1 → Out 2)", "BLUE-2:DIAG-OUT2", "Time t+1: Because Red #1 left Input 1, Blue #2 moves to the front and transfers diagonally to Output Port 2."),
-          changedFields: ["ttl", "ipChecksum"],
-          title: "Time t+1 · Step 4: One Packet Time Later — In 1 Transfers Blue #2 → Out 2",
-          desc: "One packet time later (t+1): Input 1's Blue #2 has advanced to the front and crosses diagonally to Output Port 2 (Blue)."
-        }),
-        buildFrame({
-          id: 5, phase: 2, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-drop", protoLabel: "HOL BLOCK",
-          hopLabel: "In 3 → Out 1 (Green HOL!)", linkIndex: 4, dir: "fwd", fromCol: 2, toCol: 3,
-          srcMac: MACS.LOCAL_DNS, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 3, 1], dstIp: redDst,
-          l4: "udp", srcPort: 40003, dstPort: 8000, ipId: 0xa103, ttl: 63,
-          badgeText: "t+1: HOL!", pillText: "RED #2 (GREEN HOL!)", info: "HOL BLOCKING! Green #1 waits at In 3 even though Out 3 is EMPTY!",
-          l7: mk("RED #2 (Causes Green HOL!)", "RED-2:HOL-GREEN", "Head-of-Line (HOL) Blocking: Red #2 occupies Input 3's front slot at t+1, forcing Green #1 to wait even though Output Port 3 is completely idle!"),
-          title: "Time t+1 · Step 5: Head-of-Line (HOL) Blocking — Green #1 Stuck Behind Red #2!",
-          desc: "Exact textbook HOL Blocking! At t+1, Red #2 finally transfers from Input 3 to Output 1—meaning Green #1 behind it STILL cannot move forward, even though Output Port 3 (Green) is 100% empty and idle!"
-        }),
-        buildFrame({
-          id: 6, phase: 3, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "IN-Q/LPM",
-          hopLabel: "In 3 → Out 3 (Green)", linkIndex: 5, dir: "fwd", fromCol: 2, toCol: 5,
-          srcMac: MACS.LOCAL_DNS, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 3, 2], dstIp: greenDst,
-          l4: "udp", srcPort: 40005, dstPort: 8000, ipId: 0xa105, ttl: 63,
-          badgeText: "t+2: GREEN", pillText: "GREEN #1 (In3→Out3)", info: "Time t+2: Green #1 finally unblocked! (Solved in practice by VOQ)",
-          l7: mk("GREEN #1 (Unblocked at t+2)", "GREEN-1:OUT3", "Time t+2: After suffering 1 slot of unnecessary HOL blocking delay, Green #1 finally crosses to Output Port 3."),
-          changedFields: ["ttl", "ipChecksum"],
-          title: "Time t+2 · Step 6: Green #1 Unblocked → Out 3 (Why Routers Use VOQ)",
-          desc: "Only at t+2 does Green #1 finally cross to Output Port 3. Input queuing causes both HOL blocking delay and potential input buffer overflow—solved by Virtual Output Queues (VOQ) and fast switch fabrics!"
-        })
+      for (let r = 1; r <= cfg.totalRounds; r++) {
+        const isDup = cfg.dupRound > 0 && r === cfg.dupRound;
+        const isRto = cfg.rtoRound > 0 && r === cfg.rtoRound && !isDup;
+        const inSlowStart = cwnd < ssthresh;
+
+        let phaseIdx = inSlowStart ? 0 : 1;
+        let phaseColor = inSlowStart ? "#38bdf8" : "#34d399";
+        let markerId = inSlowStart ? "arr-blue" : "arr-green";
+        let flagClass = inSlowStart ? "flag-syn" : "flag-ack";
+        let stateLabel = inSlowStart ? "SLOW START" : "CONGESTION AVOIDANCE";
+        let eventType = inSlowStart ? "ss" : "ca";
+        let ruleText = inSlowStart
+          ? "cwnd doubles each RTT (+1 MSS per ACK)"
+          : "AIMD additive increase (+1 MSS per RTT)";
+        let badgeText = `RTT ${r} · ${cwnd}M`;
+        let pillText = `RTT ${r}: cwnd=${cwnd}`;
+        let title = `RTT ${r} (${stateLabel}) · cwnd = ${cwnd} MSS, ssthresh = ${ssthresh} MSS`;
+        let desc = "";
+        let nextCwnd = cwnd;
+        let nextSsthresh = ssthresh;
+
+        if (isDup) {
+          nextSsthresh = Math.max(2, Math.floor(cwnd / 2));
+          nextCwnd = cfg.algo === "reno" ? nextSsthresh : 1;
+          phaseIdx = 2;
+          phaseColor = "#c084fc";
+          markerId = "arr-purple";
+          flagClass = "flag-synack";
+          stateLabel = cfg.algo === "reno" ? "FAST RECOVERY (3 DUP ACKs)" : "TAHOE RESET (3 DUP ACKs)";
+          eventType = "dup";
+          ruleText = cfg.algo === "reno"
+            ? `ssthresh=${nextSsthresh}, cwnd halved to ${nextCwnd} MSS`
+            : `Tahoe: ssthresh=${nextSsthresh}, cwnd drops to 1 MSS`;
+          badgeText = "3 DUP ACKs";
+          pillText = cfg.algo === "reno" ? `3 DUP → cwnd=${nextCwnd}` : "3 DUP → cwnd=1";
+          title = `RTT ${r} · Triple Duplicate ACK Loss Detected! (${cfg.algo === "reno" ? "TCP Reno Fast Recovery" : "TCP Tahoe Reset"})`;
+          desc = cfg.algo === "reno"
+            ? `At cwnd = ${cwnd} MSS, the sender receives 3 duplicate ACKs. TCP Reno sets ssthresh = ⌊${cwnd}/2⌋ = ${nextSsthresh} MSS and cuts cwnd in half to ${nextCwnd} MSS (Fast Recovery) instead of collapsing to 1.`
+            : `At cwnd = ${cwnd} MSS, the sender receives 3 duplicate ACKs. TCP Tahoe sets ssthresh = ⌊${cwnd}/2⌋ = ${nextSsthresh} MSS and resets cwnd all the way back to 1 MSS (re-entering Slow Start).`;
+        } else if (isRto) {
+          nextSsthresh = Math.max(2, Math.floor(cwnd / 2));
+          nextCwnd = 1;
+          phaseIdx = 3;
+          phaseColor = "#f43f5e";
+          markerId = "arr-red";
+          flagClass = "flag-drop";
+          stateLabel = "TIMEOUT (RTO)";
+          eventType = "rto";
+          ruleText = `Timeout: ssthresh=${nextSsthresh}, cwnd resets to 1 MSS`;
+          badgeText = "TIMEOUT";
+          pillText = "✕ RTO TIMEOUT";
+          title = `RTT ${r} · Retransmission Timeout (RTO) — Severe Congestion!`;
+          desc = `No ACK arrived before RTO expired at cwnd = ${cwnd} MSS! Both TCP Reno and Tahoe treat a timeout as severe congestion: ssthresh = ⌊${cwnd}/2⌋ = ${nextSsthresh} MSS and cwnd collapses to 1 MSS.`;
+        } else if (inSlowStart) {
+          nextCwnd = Math.min(cwnd * 2, ssthresh);
+          desc = `Slow Start: sender transmits ${cwnd} segment${cwnd > 1 ? "s" : ""} (${(cwnd * MSS).toLocaleString()} B). Every ACK increments cwnd by 1 MSS, growing cwnd exponentially (${cwnd} → ${nextCwnd} MSS) until hitting ssthresh (${ssthresh} MSS).`;
+        } else {
+          nextCwnd = cwnd + 1;
+          desc = `Congestion Avoidance (AIMD): cwnd (${cwnd} MSS) ≥ ssthresh (${ssthresh} MSS), so the sender probes cautiously with linear growth (+1 MSS per full RTT: ${cwnd} → ${nextCwnd} MSS).`;
+        }
+
+        const payload = buildUdpAppPayload([
+          {
+            name: "Congestion State",
+            value: `${cfg.algo.toUpperCase()} · ${stateLabel}`,
+            raw: `CC=${cfg.algo.toUpperCase()} RTT=${String(r).padStart(2, "0")} `,
+            desc: `Active algorithm (${cfg.algo.toUpperCase()}) and congestion phase at transmission round ${r}.`
+          },
+          {
+            name: "Window Telemetry",
+            value: `cwnd=${cwnd} MSS (${cwnd * MSS} B), ssthresh=${ssthresh} MSS`,
+            raw: `CWND=${cwnd} SSTH=${ssthresh}`,
+            desc: `Sender may keep up to ${cwnd} MSS (${(cwnd * MSS).toLocaleString()} bytes) in flight during RTT ${r}.`
+          }
+        ], `TCP Congestion Lab — RTT ${r} (cwnd=${cwnd} MSS)`);
+
+        const frame = buildFrame({
+          id: r,
+          phase: phaseIdx,
+          phaseColor,
+          markerId,
+          flagClass,
+          protoLabel: "TCP-CC",
+          hopLabel: isRto ? "Sender ✕ Receiver (RTO)" : isDup ? "Receiver → Sender (3 Dup)" : `Sender → Receiver (×${cwnd})`,
+          linkIndex: 0,
+          dir: isDup ? "rev" : "fwd",
+          fromCol: isDup ? 1 : 0,
+          toCol: isDup ? 0 : 1,
+          srcMac: isDup ? MACS.SERVER : MACS.CLIENT,
+          dstMac: isDup ? MACS.CLIENT : MACS.SERVER,
+          srcIp: isDup ? IPS.SERVER : IPS.CLIENT,
+          dstIp: isDup ? IPS.CLIENT : IPS.SERVER,
+          l4: "tcp",
+          srcPort: isDup ? 443 : 51234,
+          dstPort: isDup ? 51234 : 443,
+          ipId: 0x4c00 + r,
+          ttl: 64,
+          seq,
+          ack: 5001 + (r - 1) * 100,
+          tcpFlags: isDup ? 0x10 : 0x18,
+          badgeText,
+          pillText,
+          info: `cwnd=${cwnd} ssthresh=${ssthresh} [${stateLabel}]`,
+          l7: payload,
+          dropped: isRto,
+          dropReason: isRto ? "RTO TIMEOUT" : null,
+          title,
+          desc
+        });
+
+        frame.ccMeta = {
+          round: r,
+          cwnd,
+          ssthresh,
+          nextCwnd,
+          nextSsthresh,
+          stateLabel,
+          ruleText,
+          eventType,
+          algo: cfg.algo
+        };
+
+        rounds.push(frame);
+        seq += cwnd * MSS;
+        cwnd = nextCwnd;
+        ssthresh = nextSsthresh;
+      }
+
+      // Dynamic phase buttons matching whichever phases occur in the current configuration
+      const phaseDefs = [
+        { idx: 0, label: "Slow Start", color: "#38bdf8" },
+        { idx: 1, label: "Cong. Avoid", color: "#34d399" },
+        { idx: 2, label: "3 Dup ACKs", color: "#c084fc" },
+        { idx: 3, label: "Timeout (RTO)", color: "#f43f5e" }
       ];
+      const phases = [];
+      for (const pd of phaseDefs) {
+        const firstIdx = rounds.findIndex(h => h.phase === pd.idx);
+        if (firstIdx !== -1) phases.push({ label: pd.label, startHop: firstIdx, color: pd.color, phaseId: pd.idx });
+      }
+      // Remap phase indices on hops so phase pill highlighting stays 1:1
+      rounds.forEach(h => {
+        const mapped = phases.findIndex(p => p.phaseId === h.phase);
+        h.phase = mapped >= 0 ? mapped : 0;
+      });
 
       return {
-        id: "router-input",
-        topology: "router-3x3",
-        routerMode: "input",
-        subtitle: "3×3 Switch Fabric · 6 Steps · Kurose & Ross Input Port Queuing & HOL Blocking (t, t+1, t+2)",
-        topoTitle: "Router Data Plane (1): Input Port Queuing — Output Contention & Head-of-Line (HOL) Blocking",
+        id: "tcp-congestion",
+        topology: "tcp-cc",
+        subtitle: `Interactive Lab · ${cfg.algo === "reno" ? "TCP Reno" : "TCP Tahoe"} · Init ssthresh=${cfg.initSsthresh} · ${cfg.totalRounds} RTTs`,
+        topoTitle: `TCP Congestion Control Lab (${cfg.algo === "reno" ? "TCP Reno" : "TCP Tahoe"}) — Adjust Parameters Above to Simulate Live`,
         dimmedNodes: [],
-        phases: [
-          { label: "1. Time t (1–2)", startHop: 0, color: "#38bdf8" },
-          { label: "2. Contention (3)", startHop: 2, color: "#f43f5e" },
-          { label: "3. Time t+1 · HOL (4–5)", startHop: 3, color: "#fbbf24" },
-          { label: "4. Time t+2 (6)", startHop: 5, color: "#34d399" }
-        ],
-        hops
-      };
-    }
-
-    function buildRouterSwitchingProtocol() {
-      const mk = (tag, txt, desc) => buildUdpAppPayload([{ name: "Fabric Architecture", value: tag, raw: txt, desc }], `Switching Fabric Demo (${tag})`);
-      const hops = [
-        buildFrame({
-          id: 1, phase: 0, phaseColor: "#fbbf24", markerId: "arr-amber", flagClass: "flag-origin", protoLabel: "MEMORY",
-          hopLabel: "In 1 → Out 1 (Memory)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 3,
-          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: [10, 1, 0, 1], dstIp: [198, 51, 100, 1],
-          l4: "udp", srcPort: 41001, dstPort: 9000, ipId: 0xb101, ttl: 63,
-          badgeText: "VIA MEM", pillText: "MEM: 2× BUS COPY", info: "1st-Gen: CPU copies pkt In→RAM→Out (Speed ≤ B/2!)",
-          l7: mk("Switching via Memory", "FABRIC:MEMORY", "1st-generation routers copied packets across the system bus TWICE (Input→RAM, RAM→Output), limiting speed to half the memory bandwidth B/2."),
-          title: "Architecture 1 (Switching via Memory) · Step 1: Double System-Bus Copy",
-          desc: "In 1st-generation routers, an input port interrupts the routing CPU to copy the packet into RAM, then copies it out again—crossing the shared memory bus TWICE (max throughput B/2)."
-        }),
-        buildFrame({
-          id: 2, phase: 1, phaseColor: "#c084fc", markerId: "arr-purple", flagClass: "flag-synack", protoLabel: "BUS",
-          hopLabel: "In 2 → Out 2 (Bus)", linkIndex: 3, dir: "fwd", fromCol: 1, toCol: 4,
-          srcMac: MACS.LOCAL_CACHE, dstMac: MACS.ROUTER_LAN, srcIp: [10, 2, 0, 2], dstIp: [198, 51, 100, 2],
-          l4: "udp", srcPort: 41002, dstPort: 9000, ipId: 0xb102, ttl: 63,
-          badgeText: "VIA BUS", pillText: "SHARED BUS (1 AT TIME)", info: "Shared Bus: No CPU needed, but only 1 pkt crosses bus at a time!",
-          l7: mk("Switching via Shared Bus", "FABRIC:BUS", "Input port prepends an internal label and sends directly across a shared bus—bypassing CPU, but bus contention limits speed to 1 packet at a time."),
-          title: "Architecture 2 (Switching via Shared Bus) · Step 2: Bus Contention Bottleneck",
-          desc: "Switching via a shared bus eliminates the CPU copy, but all N input ports compete for one shared bus—so only 1 packet can cross at a time (good for enterprise routers, too slow for core routers)."
-        }),
-        buildFrame({
-          id: 3, phase: 2, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "CROSSBAR",
-          hopLabel: "In 1 → Out 1 (Xbar)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 3,
-          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: [10, 1, 0, 10], dstIp: [200, 23, 18, 10],
-          l4: "udp", srcPort: 41010, dstPort: 9000, ipId: 0xb103, ttl: 63,
-          badgeText: "XBAR 1→1", pillText: "XBAR: In1 → Out1", info: "Crossbar (1/3 Parallel): Closes crosspoint (In 1, Out 1)",
-          l7: mk("Crossbar Path (1,1)", "XBAR:1->1", "An N×N Crossbar Interconnection Network uses 2N buses so multiple non-conflicting input→output pairs cross SIMULTANEOUSLY!"),
-          title: "Architecture 3 (Crossbar Network) · Step 3: Parallel Path 1 (In 1 → Out 1)",
-          desc: "A Crossbar fabric overcomes single-bus limits using 2N internal buses. Closing switch point (In 1, Out 1) forwards Red at full line rate—while other buses stay free!"
-        }),
-        buildFrame({
-          id: 4, phase: 2, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "CROSSBAR",
-          hopLabel: "In 2 → Out 2 (Xbar)", linkIndex: 3, dir: "fwd", fromCol: 1, toCol: 4,
-          srcMac: MACS.LOCAL_CACHE, dstMac: MACS.ROUTER_LAN, srcIp: [10, 2, 0, 20], dstIp: [200, 23, 24, 20],
-          l4: "udp", srcPort: 41020, dstPort: 9000, ipId: 0xb104, ttl: 63,
-          badgeText: "XBAR 2→2", pillText: "XBAR: In2 → Out2", info: "Crossbar (2/3 Parallel): Simultaneously closes (In 2, Out 2)!",
-          l7: mk("Crossbar Path (2,2)", "XBAR:2->2", "In the exact same clock cycle, crosspoint (In 2, Out 2) transfers Blue simultaneously with zero bus contention!"),
-          title: "Architecture 3 (Crossbar Network) · Step 4: Parallel Path 2 (In 2 → Out 2)",
-          desc: "In the same time slot, crosspoint (In 2, Out 2) closes to move Blue in parallel with Red—impossible on a shared bus!"
-        }),
-        buildFrame({
-          id: 5, phase: 2, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "CROSSBAR",
-          hopLabel: "In 3 → Out 3 (Xbar)", linkIndex: 5, dir: "fwd", fromCol: 2, toCol: 4,
-          srcMac: MACS.LOCAL_DNS, dstMac: MACS.ROUTER_LAN, srcIp: [10, 3, 0, 30], dstIp: [200, 23, 30, 30],
-          l4: "udp", srcPort: 41030, dstPort: 9000, ipId: 0xb105, ttl: 63,
-          badgeText: "XBAR 3→3", pillText: "XBAR: In3 → Out3", info: "Crossbar (3/3 Parallel): Full 3×R_line aggregate throughput!",
-          l7: mk("Crossbar Path (3,3)", "XBAR:3->3", "All 3 input ports transfer simultaneously across the 3×3 Crossbar—achieving N × R_line non-blocking throughput!"),
-          title: "Architecture 3 (Crossbar Network) · Step 5: Parallel Path 3 (In 3 → Out 3)",
-          desc: "All three inputs (Red, Blue, Green) cross simultaneously! When N inputs converge on the SAME output port at N × R_line, packets must be buffered at the Output Port (next scenario)."
-        }),
-        buildFrame({
-          id: 6, phase: 2, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "CROSSBAR",
-          hopLabel: "Out 1 → Link 1", linkIndex: 6, dir: "fwd", fromCol: 3, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: [10, 1, 0, 10], dstIp: [200, 23, 18, 10],
-          l4: "udp", srcPort: 41010, dstPort: 9000, ipId: 0xb103, ttl: 63,
-          badgeText: "TX OUT 1", pillText: "OUT 1 LINK TX", info: "Outgoing L2 MACs written & serialized onto 1 Gbps link",
-          l7: mk("Serialized on Link 1", "XBAR:TX-OUT1", "Output Port 1 wraps the datagram in a fresh Ethernet II frame and transmits it at line rate R."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Architecture 3 (Crossbar Network) · Step 6: Output Port 1 Serializes onto Wire",
-          desc: "Output Port 1 writes fresh next-hop L2 MAC headers and transmits the packet onto outgoing Link 1."
-        })
-      ];
-
-      return {
-        id: "router-switching",
-        topology: "router-3x3",
-        routerMode: "switching",
-        subtitle: "3×3 Switch Fabric · 6 Steps · Switching via Memory (B/2), Shared Bus (1×R), & Crossbar (N×R)",
-        topoTitle: "Router Data Plane (2): Switching Fabric — Memory vs. Shared Bus vs. Parallel Crossbar",
-        dimmedNodes: [],
-        phases: [
-          { label: "1. Memory (1)", startHop: 0, color: "#fbbf24" },
-          { label: "2. Bus (2)", startHop: 1, color: "#c084fc" },
-          { label: "3. Parallel Crossbar (3–6)", startHop: 2, color: "#34d399" }
-        ],
-        hops
-      };
-    }
-
-    function buildRouterOutputProtocol() {
-      // Exact Kurose & Ross Output Port Queuing 3x3 example (Screenshot 2) + ECN & Tail Drop:
-      // t: In1=[Red1, Green1, Blue2], In2=[Blue1], In3=[Red2, Red3]
-      const redDst   = [93, 184, 216, 34];
-      const blueDst  = [198, 51, 100, 20];
-      const greenDst = [203, 0, 113, 88];
-      const mk = (tag, txt, desc) => buildUdpAppPayload([{ name: "Output Queue Pkt", value: tag, raw: txt, desc }], `Output Port Queuing (${tag})`);
-
-      const hops = [
-        buildFrame({
-          id: 1, phase: 0, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "OUT-Q",
-          hopLabel: "In 1 → Out 1 (Red #1)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 3,
-          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 1, 1], dstIp: redDst,
-          l4: "tcp", srcPort: 51001, dstPort: 443, ipId: 0xc101, ttl: 63, seq: 1001, ack: 5001, tcpFlags: 0x18,
-          dscpEcn: 0x02, dscpEcnLabel: "0x02 (ECN=10 · ECT(0) Capable)",
-          badgeText: "t: RED #1", pillText: "RED #1 → OUT1 (1/3)", info: "Time t: Fabric speed N×R_line moves Red #1 into Out 1 (1/3)",
-          l7: mk("RED #1 (t · Buffer 1/3)", "RED-1:SLOT1", "Time t: Input 1's Red #1 enters Output Port 1's buffer (slot 1 of 3) with ECN=10 (ECT)."),
-          title: "Time t · Step 1: In 1 Moves Red #1 → Out 1 Buffer (1 / 3)",
-          desc: "With a fast fabric (speedup N × R_line), BOTH Red packets at Input 1 and Input 3 can enter Output Port 1 in the SAME time slot t! Red #1 takes slot 1 of 3."
-        }),
-        buildFrame({
-          id: 2, phase: 0, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "OUT-Q",
-          hopLabel: "In 3 → Out 1 (Red #2)", linkIndex: 4, dir: "fwd", fromCol: 2, toCol: 3,
-          srcMac: MACS.LOCAL_DNS, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 3, 1], dstIp: redDst,
-          l4: "tcp", srcPort: 51002, dstPort: 443, ipId: 0xc102, ttl: 63, seq: 2001, ack: 6001, tcpFlags: 0x18,
-          dscpEcn: 0x02, dscpEcnLabel: "0x02 (ECN=10 · ECT(0) Capable)",
-          badgeText: "t: RED #2", pillText: "RED #2 → OUT1 (2/3)", info: "Time t: BOTH Reds enter Out 1! Arrival rate > Line R → Queuing!",
-          l7: mk("RED #2 (t · Buffer 2/3)", "RED-2:SLOT2", "Output Port Queuing: Red #2 arrives at Output 1 in the same slot t, queueing behind Red #1 because outgoing link speed is only 1×R!"),
-          title: "Time t · Step 2: In 3 Moves Red #2 → Out 1 Buffer (2 / 3 · Output Queuing!)",
-          desc: "Just like the slide: at time t, Red #2 ALSO crosses from Input 3 into Output Port 1! Because 2 packets arrived in 1 packet time while Link 1 transmits only 1, Output Port 1 now buffers 2 Red packets!"
-        }),
-        buildFrame({
-          id: 3, phase: 0, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "OUT-Q",
-          hopLabel: "In 2 → Out 2 (Blue #1)", linkIndex: 3, dir: "fwd", fromCol: 1, toCol: 4,
-          srcMac: MACS.LOCAL_CACHE, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 2, 1], dstIp: blueDst,
-          l4: "udp", srcPort: 51003, dstPort: 5000, ipId: 0xc103, ttl: 63,
-          badgeText: "t: BLUE #1", pillText: "BLUE #1 → OUT2", info: "Time t: In 2 moves Blue #1 into Out 2 Buffer (1/3)",
-          l7: mk("BLUE #1 (t · Out 2)", "BLUE-1:OUT2", "Time t: Input 2 moves Blue #1 cleanly into Output Port 2's buffer."),
-          title: "Time t · Step 3: In 2 Moves Blue #1 → Out 2 Buffer (1 / 3)",
-          desc: "Simultaneously at time t, Blue #1 moves from Input 2 into Output Port 2."
-        }),
-        buildFrame({
-          id: 4, phase: 1, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "OUT-Q",
-          hopLabel: "In 1 → Out 3 (Green #1)", linkIndex: 2, dir: "fwd", fromCol: 0, toCol: 4,
-          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 1, 2], dstIp: greenDst,
-          l4: "udp", srcPort: 51004, dstPort: 5000, ipId: 0xc104, ttl: 63,
-          badgeText: "t+1: GREEN", pillText: "GREEN #1 → OUT3", info: "Time t+1: No HOL! Green #1 crosses diagonally In 1 → Out 3",
-          l7: mk("GREEN #1 (t+1 · Out 3)", "GREEN-1:OUT3", "One packet time later (t+1): Input 1's Green #1 crosses diagonally to Output Port 3 without any HOL blocking!"),
-          title: "Time t+1 · Step 4: One Packet Time Later — Green #1 Crosses In 1 → Out 3",
-          desc: "One packet time later (t+1): Because Red #1 did NOT stall at Input 1, Green #1 immediately advances and crosses diagonally to Output Port 3!"
-        }),
-        buildFrame({
-          id: 5, phase: 1, phaseColor: "#a3e635", markerId: "arr-lime", flagClass: "flag-ecn", protoLabel: "ECN MARK",
-          hopLabel: "In 3 → Out 1 (ECN=11)", linkIndex: 4, dir: "fwd", fromCol: 2, toCol: 3,
-          srcMac: MACS.LOCAL_DNS, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 3, 2], dstIp: redDst,
-          l4: "tcp", srcPort: 51005, dstPort: 443, ipId: 0xc105, ttl: 63, seq: 3001, ack: 7001, tcpFlags: 0x18,
-          dscpEcn: 0x03, dscpEcnLabel: "0x03 (ECN=11 · CE Congestion Marked!)",
-          dscpEcnDesc: "MARKED BY OUTPUT PORT AQM! Byte 15 ECN bits changed 10 (ECT) → 11 (CE: Congestion Experienced) when Output Port 1 hit 3/3 capacity.",
-          badgeText: "t+1: ECN CE", pillText: "RED #3 (ECN=11 · 3/3)", info: "Out 1 Buffer 3/3 FULL! AQM marks ECN 10 → 11 (CE) in byte 15!",
-          l7: mk("RED #3 (ECN=11 · FULL 3/3)", "RED-3:ECN=11", "Time t+1: Red #3 from Input 3 fills Output Port 1's 3rd buffer slot. AQM sets ECN=11 (CE) in byte 15 to warn endpoints!"),
-          changedFields: ["dscp", "ipChecksum"],
-          title: "Time t+1 · Step 5: Red #3 Fills Out 1 (3 / 3 FULL) — AQM Marks ECN=11 (CE)!",
-          desc: "Inspect IPv4 byte 15! Red #3 from Input 3 fills Output Port 1's 3rd and final slot (3/3). Active Queue Management (AQM / RED) marks ECN=11 (CE) and updates the IPv4 checksum to signal congestion proactively."
-        }),
-        buildFrame({
-          id: 6, phase: 2, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-drop", protoLabel: "TAIL DROP",
-          hopLabel: "In 1 ✕ Out 1 (OVERFLOW)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 3,
-          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: [10, 0, 1, 9], dstIp: redDst,
-          l4: "tcp", srcPort: 51009, dstPort: 443, ipId: 0xc109, ttl: 63, seq: 4001, ack: 8001, tcpFlags: 0x18,
-          dscpEcn: 0x02, dscpEcnLabel: "0x02 (ECN=10 · ECT(0) Capable)",
-          badgeText: "TAIL DROP", pillText: "✕ RED #4 OVERFLOW", info: "OUTPUT BUFFER OVERFLOW! Out 1 is 3/3 FULL → Tail Drop discards Red #4",
-          l7: mk("RED #4 (BUFFER OVERFLOW!)", "RED-4:DROPPED", "Queueing & Loss due to Output Port Buffer Overflow! All 3 slots at Output 1 are full, so Tail Drop discards Red #4."),
-          dropped: true, dropReason: "OUT 1 FULL (DROP)",
-          title: "Phase 3 (Output Buffer Overflow) · Step 6: Tail Drop Discards Red #4!",
-          desc: "Loss due to output port buffer overflow! When Red #4 arrives while Output Port 1's buffer is 3/3 full, Tail Drop discards the newly arriving packet immediately."
-        }),
-        buildFrame({
-          id: 7, phase: 3, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "OUT-TX",
-          hopLabel: "Out 1 → Link 1 (Red #1)", linkIndex: 6, dir: "fwd", fromCol: 3, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: [10, 0, 1, 1], dstIp: redDst,
-          l4: "tcp", srcPort: 51001, dstPort: 443, ipId: 0xc101, ttl: 63, seq: 1001, ack: 5001, tcpFlags: 0x18,
-          dscpEcn: 0x02, dscpEcnLabel: "0x02 (ECN=10 · ECT(0) Capable)",
-          badgeText: "TX RED #1", pillText: "TX RED #1 (Link 1)", info: "FIFO Drain 1/3: Out 1 sends Red #1 onto Link 1 (Buffer 2/3)",
-          l7: mk("RED #1 (Transmitted)", "RED-1:TX-OK", "Output Port 1 serializes Red #1 from the head of its FIFO queue onto Link 1 at rate R, leaving [Red #2, #3 ECN]."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 4 (FIFO Drain) · Step 7: Out 1 Transmits Red #1 on Link 1 (2 / 3)",
-          desc: "Output Port 1 drains in FIFO order: Red #1 leaves the front slot onto Link 1, shifting Red #2 and #3 ECN forward (buffer drops 3/3 → 2/3)."
-        }),
-        buildFrame({
-          id: 8, phase: 3, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "OUT-TX",
-          hopLabel: "Out 1 → Link 1 (Red #2)", linkIndex: 6, dir: "fwd", fromCol: 3, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: [10, 0, 3, 1], dstIp: redDst,
-          l4: "tcp", srcPort: 51002, dstPort: 443, ipId: 0xc102, ttl: 63, seq: 2001, ack: 6001, tcpFlags: 0x18,
-          dscpEcn: 0x02, dscpEcnLabel: "0x02 (ECN=10 · ECT(0) Capable)",
-          badgeText: "TX RED #2", pillText: "TX RED #2 (Link 1)", info: "FIFO Drain 2/3: Out 1 sends Red #2 onto Link 1 (Buffer 1/3)",
-          l7: mk("RED #2 (Transmitted)", "RED-2:TX-OK", "Output Port 1 transmits Red #2 next in FIFO order, advancing ECN-marked Red #3 to the head of the queue."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 4 (FIFO Drain) · Step 8: Out 1 Transmits Red #2 on Link 1 (1 / 3)",
-          desc: "Next in FIFO order, Red #2 leaves Output Port 1 onto Link 1, advancing ECN-marked Red #3 to the head slot (buffer drops 2/3 → 1/3)."
-        }),
-        buildFrame({
-          id: 9, phase: 3, phaseColor: "#a3e635", markerId: "arr-lime", flagClass: "flag-ecn", protoLabel: "ECN TX",
-          hopLabel: "Out 1 → Link 1 (ECN #3)", linkIndex: 6, dir: "fwd", fromCol: 3, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: [10, 0, 3, 2], dstIp: redDst,
-          l4: "tcp", srcPort: 51005, dstPort: 443, ipId: 0xc105, ttl: 63, seq: 3001, ack: 7001, tcpFlags: 0x18,
-          dscpEcn: 0x03, dscpEcnLabel: "0x03 (ECN=11 · CE Congestion Marked!)",
-          badgeText: "TX ECN #3", pillText: "TX RED #3 (ECN=11)", info: "FIFO Drain 3/3: ECN=11 delivered → receiver echoes ECE to slow TCP!",
-          l7: mk("RED #3 (ECN=11 Delivered)", "RED-3:ECN-TX", "Red #3 leaves Link 1 carrying ECN=11 (CE), warning the TCP endpoints to slow down before further buffer overflow occurs."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 4 (ECN Delivered) · Step 9: Out 1 Transmits ECN-Marked Red #3 (0 / 3)",
-          desc: "Finally, Red #3 leaves Link 1 carrying ECN=11 (CE). Output Port 1's buffer is now empty (0/3), and the receiver will echo ECE back to throttle the TCP sender!"
-        })
-      ];
-
-      return {
-        id: "router-output",
-        topology: "router-3x3",
-        routerMode: "output",
-        subtitle: "3×3 Switch Fabric · 9 Steps · Kurose & Ross Output Port Queuing, ECN Marking & Buffer Overflow",
-        topoTitle: "Router Data Plane (3): Output Port Queuing — Speedup N×R, ECN Marking & Tail Drop",
-        dimmedNodes: [],
-        phases: [
-          { label: "1. Time t (1–3)", startHop: 0, color: "#f43f5e" },
-          { label: "2. t+1 & ECN (4–5)", startHop: 3, color: "#a3e635" },
-          { label: "3. Overflow Drop (6)", startHop: 5, color: "#f43f5e" },
-          { label: "4. FIFO Drain (7–9)", startHop: 6, color: "#34d399" }
-        ],
-        hops
-      };
-    }
-
-    function buildRouterSchedPriorityProtocol() {
-      // Exact Kurose & Ross Non-Preemptive Priority Scheduling example (Screenshot 3):
-      // Arrivals: 1(Red), 2(Green), 3(Red), 4(Red while 2 in service!), 5(Green)
-      // Departures: 1 -> 3 -> 2 -> 4 -> 5
-      const dst = [93, 184, 216, 34];
-      const src = [203, 0, 113, 5];
-      const mk = (id, cls, note) => buildUdpAppPayload([
-        { name: "Packet ID & Class", value: `Pkt #${id} (${cls})`, raw: `PKT-${id}:${cls}`, desc: note }
-      ], `Priority Scheduling — Pkt #${id} (${cls})`);
-
-      const hops = [
-        buildFrame({
-          id: 1, phase: 0, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "PRIO",
-          hopLabel: "Arrive → High Q → Link R", linkIndex: 8, dir: "fwd", fromCol: 0, toCol: 5,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 50001, dstPort: 5060, ipId: 0xe101, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (DSCP EF · High Priority Red)",
-          badgeText: "ARR #1 (H)", pillText: "PKT 1 (HIGH) → LINK", info: "t=0: High-Priority Pkt 1 passes empty High Q directly into Link R",
-          l7: mk(1, "HIGH-RED", "Pkt 1 (Red, High Priority, DSCP EF) arrives at idle link and passes straight through empty High Q into Link R [0..1]."),
-          title: "Phase 1 (Pkt 1 in Service) · Step 1: High-Priority Pkt 1 Passes Empty High Q → Link R",
-          desc: "At t=0, Link R is idle. High-Priority Pkt 1 (Red, DSCP EF 0xB8) passes through the classifier and empty High Priority Queue straight into Link R to begin transmission."
-        }),
-        buildFrame({
-          id: 2, phase: 0, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "PRIO",
-          hopLabel: "Arrive → Low Q (Pkt 2)", linkIndex: 1, dir: "fwd", fromCol: 0, toCol: 3,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "tcp", srcPort: 50002, dstPort: 443, ipId: 0xe102, ttl: 63, seq: 1001, ack: 5001, tcpFlags: 0x18,
-          dscpEcn: 0x00, dscpEcnLabel: "0x00 (DSCP BE · Low Priority Green)",
-          badgeText: "ARR #2 (L)", pillText: "PKT 2 (LOW) → Q2", info: "While Pkt 1 transmits, Low-Priority Pkt 2 queues in Low Q",
-          l7: mk(2, "LOW-GRN", "Pkt 2 (Green, Low Priority, DSCP BE) arrives while Pkt 1 is being transmitted; it waits in the Low Priority Queue."),
-          title: "Phase 1 (Pkt 1 Busy) · Step 2: Low-Priority Pkt 2 Arrives & Waits in Low Q",
-          desc: "While Pkt 1 is still in service, Low-Priority Pkt 2 (Green, DSCP 0x00) arrives. The classifier routes it to the Low Priority Queue to wait."
-        }),
-        buildFrame({
-          id: 3, phase: 0, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "PRIO",
-          hopLabel: "Arrive → High Q (Pkt 3)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 2,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 50003, dstPort: 5060, ipId: 0xe103, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (DSCP EF · High Priority Red)",
-          badgeText: "ARR #3 (H)", pillText: "PKT 3 (HIGH) → Q1", info: "Pkt 3 (High) arrives while Pkt 1 finishes! (Pkt 1 departs)",
-          l7: mk(3, "HIGH-RED", "Pkt 3 (Red, High Priority) arrives AFTER Pkt 2, entering the High Priority Queue right as Pkt 1 finishes."),
-          title: "Phase 1 (Pkt 1 Departs) · Step 3: High-Priority Pkt 3 Arrives; Pkt 1 Departs!",
-          desc: "High-Priority Pkt 3 (Red) arrives AFTER Pkt 2 and enters the High Priority Queue. Pkt 1 completes transmission and departs (Departures: [1])."
-        }),
-        buildFrame({
-          id: 4, phase: 1, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "PRIO",
-          hopLabel: "High Q → Link R (Pkt 3)", linkIndex: 3, dir: "fwd", fromCol: 2, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 50003, dstPort: 5060, ipId: 0xe103, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (DSCP EF · High Priority Red)",
-          badgeText: "TX #3 (H!)", pillText: "PKT 3 JUMPS AHEAD!", info: "Priority picks Pkt 3 BEFORE Pkt 2! Departures: [1, 3]",
-          l7: mk(3, "HIGH-RED", "Priority Scheduler always picks from the highest non-empty queue: Pkt 3 jumps ahead of waiting Pkt 2!"),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 2 (Priority Jump!) · Step 4: Pkt 3 (High) Served AHEAD of Pkt 2 (Low)!",
-          desc: "Both Pkt 3 (High Q) and Pkt 2 (Low Q) are waiting. Priority scheduling ALWAYS services the highest non-empty queue, so Pkt 3 jumps ahead of Pkt 2 and departs (Departures: [1, 3])!"
-        }),
-        buildFrame({
-          id: 5, phase: 2, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "PRIO",
-          hopLabel: "Low Q → Link R (Pkt 2)", linkIndex: 6, dir: "fwd", fromCol: 3, toCol: 5,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "tcp", srcPort: 50002, dstPort: 443, ipId: 0xe102, ttl: 63, seq: 1001, ack: 5001, tcpFlags: 0x18,
-          dscpEcn: 0x00, dscpEcnLabel: "0x00 (DSCP BE · Low Priority Green)",
-          badgeText: "SVC #2 (L)", pillText: "PKT 2 ENTERS LINK R", info: "High Q empty → Low-Priority Pkt 2 begins service on Link R",
-          l7: mk(2, "LOW-GRN", "With the High Priority Queue empty, Pkt 2 (Green) enters service on Link R [2..3]."),
-          title: "Phase 3 (Non-Preemptive!) · Step 5: High Q Empty → Pkt 2 Enters Link R",
-          desc: "Now that the High Priority Queue is empty, Low-Priority Pkt 2 (Green) moves from the Low Queue into Link R and begins transmitting."
-        }),
-        buildFrame({
-          id: 6, phase: 2, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "PRIO",
-          hopLabel: "Arrive → High Q (Pkt 4)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 2,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 50004, dstPort: 5060, ipId: 0xe104, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (DSCP EF · High Priority Red)",
-          badgeText: "ARR #4 (WAIT)", pillText: "PKT 4 WAITS (NON-PREEMPT)", info: "NON-PREEMPTIVE! Pkt 4 arrives while Pkt 2 transmits → MUST wait!",
-          l7: mk(4, "HIGH-RED", "Non-Preemptive Priority: Pkt 4 (Red) arrives while Pkt 2 (Green) is already transmitting—Pkt 2 is NOT interrupted!"),
-          title: "Phase 3 (Non-Preemptive!) · Step 6: Pkt 4 (High) Arrives — Cannot Preempt Pkt 2!",
-          desc: "Key detail from the slide: High-Priority Pkt 4 arrives while Low-Priority Pkt 2 is already in service! Because router link transmission is NON-PREEMPTIVE, Pkt 4 waits in High Q until Pkt 2 finishes."
-        }),
-        buildFrame({
-          id: 7, phase: 2, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "PRIO",
-          hopLabel: "Link R → Depart (Pkt 2)", linkIndex: 7, dir: "fwd", fromCol: 3, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "tcp", srcPort: 50002, dstPort: 443, ipId: 0xe102, ttl: 63, seq: 1001, ack: 5001, tcpFlags: 0x18,
-          dscpEcn: 0x00, dscpEcnLabel: "0x00 (DSCP BE · Low Priority Green)",
-          badgeText: "DEP #2 (L)", pillText: "PKT 2 DEPARTS!", info: "Pkt 2 finishes transmission cleanly! Departures: [1, 3, 2]",
-          l7: mk(2, "LOW-GRN", "Pkt 2 finishes transmitting without preemption and departs (Departures: [1, 3, 2])."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 3 (Pkt 2 Finishes) · Step 7: Pkt 2 Completes Service & Departs",
-          desc: "Pkt 2 completes its transmission and departs (Departures: [1, 3, 2]), freeing Link R for waiting Pkt 4."
-        }),
-        buildFrame({
-          id: 8, phase: 3, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "PRIO",
-          hopLabel: "High Q → Link R (Pkt 4)", linkIndex: 3, dir: "fwd", fromCol: 2, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 50004, dstPort: 5060, ipId: 0xe104, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (DSCP EF · High Priority Red)",
-          badgeText: "TX #4 (H)", pillText: "PKT 4 SERVED & DEPARTS", info: "Pkt 4 enters service immediately after Pkt 2 → Departures: [1,3,2,4]",
-          l7: mk(4, "HIGH-RED", "Pkt 4 (Red) is served next [3..4] and departs (Departures: [1, 3, 2, 4]). Link then goes idle."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 4 (Pkt 4 & Idle) · Step 8: High-Priority Pkt 4 Served & Departs",
-          desc: "Link R immediately services waiting Pkt 4 (Departures: [1, 3, 2, 4]). Both queues are now empty, leaving a brief idle gap on the link."
-        }),
-        buildFrame({
-          id: 9, phase: 3, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "PRIO",
-          hopLabel: "Arrive → Low Q (Pkt 5)", linkIndex: 1, dir: "fwd", fromCol: 0, toCol: 3,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "tcp", srcPort: 50005, dstPort: 443, ipId: 0xe105, ttl: 63, seq: 2001, ack: 6001, tcpFlags: 0x18,
-          dscpEcn: 0x00, dscpEcnLabel: "0x00 (DSCP BE · Low Priority Green)",
-          badgeText: "ARR #5 (L)", pillText: "PKT 5 (LOW) ARRIVES", info: "After idle gap, Low-Priority Pkt 5 arrives → Low Q",
-          l7: mk(5, "LOW-GRN", "After an idle interval on the link, Pkt 5 (Green, Low Priority) arrives and is classified to Low Q."),
-          title: "Phase 4 (Pkt 5 Arrives) · Step 9: Low-Priority Pkt 5 Arrives After Idle Gap",
-          desc: "After the brief idle period, Low-Priority Pkt 5 (Green) arrives and is classified into the Low Priority Queue."
-        }),
-        buildFrame({
-          id: 10, phase: 3, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "PRIO",
-          hopLabel: "Low Q → Link R (Pkt 5)", linkIndex: 4, dir: "fwd", fromCol: 3, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "tcp", srcPort: 50005, dstPort: 443, ipId: 0xe105, ttl: 63, seq: 2001, ack: 6001, tcpFlags: 0x18,
-          dscpEcn: 0x00, dscpEcnLabel: "0x00 (DSCP BE · Low Priority Green)",
-          badgeText: "TX #5 (DONE)", pillText: "PKT 5 DEPARTS!", info: "Final Departure Order: [1 → 3 → 2 → 4 → 5]!",
-          l7: mk(5, "LOW-GRN", "Pkt 5 transmits on Link R and departs. Final exact textbook departure order: 1 → 3 → 2 → 4 → 5!"),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 4 (Complete!) · Step 10: Pkt 5 Departs — Final Order: 1 → 3 → 2 → 4 → 5",
-          desc: "Pkt 5 transmits and departs! Arrivals were [1, 2, 3, 4, 5], and non-preemptive Priority Scheduling produced the exact departure sequence [1 → 3 → 2 → 4 → 5]!"
-        })
-      ];
-
-      return {
-        id: "router-sched-priority",
-        topology: "router-sched",
-        schedMode: "priority",
-        subtitle: "Output Scheduling (1) · 10 Steps · Kurose & Ross Non-Preemptive Priority (1 → 3 → 2 → 4 → 5)",
-        topoTitle: "Router Data Plane (4): Priority Scheduling — Non-Preemptive High/Low Queues (1, 3, 2, 4, 5)",
-        dimmedNodes: [3], // Q3 Blue not used in 2-class Priority slide
-        phases: [
-          { label: "1. Pkt 1,2,3 (1–3)", startHop: 0, color: "#f43f5e" },
-          { label: "2. Pkt 3 Jumps (4)", startHop: 3, color: "#fbbf24" },
-          { label: "3. Non-Preempt (5–7)", startHop: 4, color: "#34d399" },
-          { label: "4. Pkt 4 & 5 (8–10)", startHop: 7, color: "#38bdf8" }
-        ],
-        hops
-      };
-    }
-
-    function buildRouterSchedRRProtocol() {
-      // Exact Kurose & Ross Round Robin (RR) 3-Class Cyclic Service (Screenshot 4)
-      const dst = [93, 184, 216, 34];
-      const src = [203, 0, 113, 5];
-      const mk = (id, cls, note) => buildUdpAppPayload([
-        { name: "RR Class Packet", value: `${id} (${cls})`, raw: `RR-${id}:${cls}`, desc: note }
-      ], `Round Robin — ${id} (${cls})`);
-
-      const hops = [
-        buildFrame({
-          id: 1, phase: 0, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "RR",
-          hopLabel: "Classify → Red Q", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 2,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 51101, dstPort: 5060, ipId: 0xf101, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (Class 1 · Red Queue)",
-          badgeText: "ENQ R1..R3", pillText: "RED [R1,R2,R3] → Q1", info: "Classifier places bursty Red packets [R1, R2, R3] into Class 1 Queue",
-          l7: mk("R1,R2,R3", "CLASS-1-RED", "Arriving Red traffic is classified by header fields into Class 1 Queue [R1, R2, R3]."),
-          title: "Phase 1 (Classify) · Step 1: Class 1 (Red) Burst [R1, R2, R3] Enqueued",
-          desc: "Arriving traffic is classified into 3 class queues (Red, Green, Blue). Class 1 (Red) receives a burst of 3 packets [R1, R2, R3]."
-        }),
-        buildFrame({
-          id: 2, phase: 0, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "RR",
-          hopLabel: "Classify → Green Q", linkIndex: 1, dir: "fwd", fromCol: 0, toCol: 3,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 51102, dstPort: 5004, ipId: 0xf102, ttl: 63,
-          dscpEcn: 0x88, dscpEcnLabel: "0x88 (Class 2 · Green Queue)",
-          badgeText: "ENQ G1,G2", pillText: "GREEN [G1, G2] → Q2", info: "Classifier places Green packets [G1, G2] into Class 2 Queue",
-          l7: mk("G1,G2", "CLASS-2-GRN", "Arriving Green traffic is classified into Class 2 Queue [G1, G2]."),
-          title: "Phase 1 (Classify) · Step 2: Class 2 (Green) [G1, G2] Enqueued",
-          desc: "Class 2 (Green) receives 2 packets [G1, G2] in its dedicated class queue."
-        }),
-        buildFrame({
-          id: 3, phase: 0, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "RR",
-          hopLabel: "Classify → Blue Q", linkIndex: 2, dir: "fwd", fromCol: 0, toCol: 4,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "tcp", srcPort: 51103, dstPort: 443, ipId: 0xf103, ttl: 63, seq: 1001, ack: 5001, tcpFlags: 0x18,
-          dscpEcn: 0x00, dscpEcnLabel: "0x00 (Class 3 · Blue Queue)",
-          badgeText: "ENQ B1", pillText: "BLUE [B1] → Q3", info: "Classifier places Blue packet [B1] into Class 3 Queue",
-          l7: mk("B1", "CLASS-3-BLU", "Arriving Blue traffic is classified into Class 3 Queue [B1]. All 3 queues are ready for cyclic Round Robin!"),
-          title: "Phase 1 (Classify) · Step 3: Class 3 (Blue) [B1] Enqueued",
-          desc: "Class 3 (Blue) receives 1 packet [B1]. Now watch the Round Robin server scan Red → Green → Blue cyclically, sending ONE complete packet from each class in turn!"
-        }),
-        buildFrame({
-          id: 4, phase: 1, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "RR C1",
-          hopLabel: "Red Q → Link R (R1)", linkIndex: 3, dir: "fwd", fromCol: 2, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 51101, dstPort: 5060, ipId: 0xf101, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (Class 1 · Red)",
-          badgeText: "C1: TX R1", pillText: "CYCLE 1 → R1", info: "Cycle 1 (Red): Sends 1 packet R1 (R2 waits for Cycle 2!)",
-          l7: mk("R1", "CYCLE-1-RED", "Round Robin Cycle 1 visits Red Q and sends ONE complete packet (R1), then immediately advances to Green Q."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 2 (Cycle 1) · Step 4: Cyclic Turn 1 → Red Sends R1",
-          desc: "Cycle 1 starts at Class 1 (Red) and transmits ONE complete packet (R1). Even though R2 is still waiting, Round Robin moves on to Class 2 (Green) so Red cannot monopolize the link!"
-        }),
-        buildFrame({
-          id: 5, phase: 1, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "RR C1",
-          hopLabel: "Green Q → Link R (G1)", linkIndex: 4, dir: "fwd", fromCol: 3, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 51102, dstPort: 5004, ipId: 0xf102, ttl: 63,
-          dscpEcn: 0x88, dscpEcnLabel: "0x88 (Class 2 · Green)",
-          badgeText: "C1: TX G1", pillText: "CYCLE 1 → G1", info: "Cycle 1 (Green): Sends 1 packet G1 → Departures: [R1, G1]",
-          l7: mk("G1", "CYCLE-1-GRN", "Round Robin Cycle 1 visits Green Q and sends ONE complete packet (G1)."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 2 (Cycle 1) · Step 5: Cyclic Turn 2 → Green Sends G1",
-          desc: "Next in the cycle, Class 2 (Green) transmits ONE complete packet (G1), then the pointer advances to Class 3 (Blue)."
-        }),
-        buildFrame({
-          id: 6, phase: 1, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "RR C1",
-          hopLabel: "Blue Q → Link R (B1)", linkIndex: 5, dir: "fwd", fromCol: 4, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "tcp", srcPort: 51103, dstPort: 443, ipId: 0xf103, ttl: 63, seq: 1001, ack: 5001, tcpFlags: 0x18,
-          dscpEcn: 0x00, dscpEcnLabel: "0x00 (Class 3 · Blue)",
-          badgeText: "C1: TX B1", pillText: "CYCLE 1 → B1", info: "Cycle 1 (Blue): Sends 1 packet B1 → Departures: [R1, G1, B1]",
-          l7: mk("B1", "CYCLE-1-BLU", "Round Robin Cycle 1 visits Blue Q and sends B1—zero starvation! Cycle 1 complete: [R1, G1, B1]."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 2 (Cycle 1 Complete) · Step 6: Cyclic Turn 3 → Blue Sends B1",
-          desc: "Class 3 (Blue) gets its fair turn in Cycle 1 and sends B1 (Departures: [R1, G1, B1]). Unlike Strict Priority, Blue is never starved!"
-        }),
-        buildFrame({
-          id: 7, phase: 2, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "RR C2",
-          hopLabel: "Red Q → Link R (R2)", linkIndex: 3, dir: "fwd", fromCol: 2, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 51101, dstPort: 5060, ipId: 0xf104, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (Class 1 · Red)",
-          badgeText: "C2: TX R2", pillText: "CYCLE 2 → R2", info: "Cycle 2 wraps back to Red → Sends R2!",
-          l7: mk("R2", "CYCLE-2-RED", "Cycle 2 wraps back to Class 1 (Red) and transmits R2."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 3 (Cycle 2) · Step 7: Cycle 2 Wraps Around → Red Sends R2",
-          desc: "Cycle 2 wraps back to the top: Class 1 (Red) transmits its second packet R2."
-        }),
-        buildFrame({
-          id: 8, phase: 2, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "RR C2",
-          hopLabel: "Green Q → Link R (G2)", linkIndex: 4, dir: "fwd", fromCol: 3, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 51102, dstPort: 5004, ipId: 0xf105, ttl: 63,
-          dscpEcn: 0x88, dscpEcnLabel: "0x88 (Class 2 · Green)",
-          badgeText: "C2: TX G2", pillText: "CYCLE 2 → G2", info: "Cycle 2 (Green): Sends G2; Blue Q is empty → Skipped!",
-          l7: mk("G2", "CYCLE-2-GRN", "Cycle 2 visits Green Q and sends G2. Because Blue Q is empty, work-conserving RR skips empty queues!"),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 3 (Cycle 2) · Step 8: Green Sends G2 (Empty Blue Q Skipped)",
-          desc: "Class 2 (Green) sends G2. Because Round Robin is work-conserving, it skips Class 3 (Blue) since it has no packets waiting—never wasting link capacity!"
-        }),
-        buildFrame({
-          id: 9, phase: 2, phaseColor: "#fbbf24", markerId: "arr-amber", flagClass: "flag-origin", protoLabel: "RR DONE",
-          hopLabel: "Red Q → Link R (R3)", linkIndex: 3, dir: "fwd", fromCol: 2, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 51101, dstPort: 5060, ipId: 0xf106, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (Class 1 · Red · R3)",
-          badgeText: "C3: TX R3", pillText: "SKIP EMPTY → R3", info: "Work-Conserving RR: Final Order [R1, G1, B1, R2, G2, R3]",
-          l7: mk("R3", "CYCLE-3-RED", "With Green & Blue empty, Round Robin skips empty queues and immediately serves Red's remaining packet R3!"),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 3 (Work-Conserving RR) · Step 9: Empty Queues Skipped → R3 Served!",
-          desc: "Round Robin guarantees every active class an equal 1/N turn per cycle ([R1, G1, B1, R2, G2, R3]) and skips empty queues immediately to serve R3. Need UNEQUAL bandwidth shares? See WFQ next!"
-        })
-      ];
-
-      return {
-        id: "router-sched-rr",
-        topology: "router-sched",
-        schedMode: "rr",
-        subtitle: "Output Scheduling (2) · 9 Steps · Kurose & Ross Round Robin (RR) Cyclic 3-Class Service",
-        topoTitle: "Router Data Plane (5): Round Robin (RR) Scheduling — Cyclic Service Across 3 Classes",
-        dimmedNodes: [],
-        phases: [
-          { label: "1. Classify (1–3)", startHop: 0, color: "#fbbf24" },
-          { label: "2. Cycle 1 (4–6)", startHop: 3, color: "#34d399" },
-          { label: "3. Cycle 2–3 (7–9)", startHop: 6, color: "#38bdf8" }
-        ],
-        hops
-      };
-    }
-
-    function buildRouterSchedWFQProtocol() {
-      // Exact Kurose & Ross Weighted Fair Queueing (WFQ) example (Screenshot 5):
-      // w1=3 (Red: 3/6 = 50%), w2=2 (Green: 2/6 = 33%), w3=1 (Blue: 1/6 = 17%)
-      const dst = [93, 184, 216, 34];
-      const src = [203, 0, 113, 5];
-      const mk = (id, wStr, note) => buildUdpAppPayload([
-        { name: "WFQ Class & Weight", value: `${id} (${wStr})`, raw: `WFQ-${id}:${wStr}`, desc: note }
-      ], `Weighted Fair Queueing — ${id}`);
-
-      const hops = [
-        buildFrame({
-          id: 1, phase: 0, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "WFQ",
-          hopLabel: "Classify → Q1 (w₁=3)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 2,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 52101, dstPort: 5060, ipId: 0x0a01, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (Class 1 · w₁ = 3 → 50% share)",
-          badgeText: "Q1 (w₁=3)", pillText: "RED [R1,R2,R3] w₁=3", info: "Class 1 (Red) gets weight w₁=3 → guaranteed 3/6 (50%) of R",
-          l7: mk("R1..R3", "w1=3/6", "Class 1 (Red) has weight w₁=3 out of Σw=6, guaranteeing at least 50% of outgoing link bandwidth R."),
-          title: "Phase 1 (Weights Assigned) · Step 1: Class 1 (Red) Queued with Weight w₁ = 3",
-          desc: "Weighted Fair Queueing (WFQ) generalizes Round Robin: Class 1 (Red) is assigned weight w₁ = 3 (3/6 = 50% minimum bandwidth guarantee) and buffers [R1, R2, R3]."
-        }),
-        buildFrame({
-          id: 2, phase: 0, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "WFQ",
-          hopLabel: "Classify → Q2 (w₂=2)", linkIndex: 1, dir: "fwd", fromCol: 0, toCol: 3,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 52102, dstPort: 5004, ipId: 0x0a02, ttl: 63,
-          dscpEcn: 0x88, dscpEcnLabel: "0x88 (Class 2 · w₂ = 2 → 33% share)",
-          badgeText: "Q2 (w₂=2)", pillText: "GREEN [G1,G2] w₂=2", info: "Class 2 (Green) gets weight w₂=2 → guaranteed 2/6 (33%) of R",
-          l7: mk("G1,G2", "w2=2/6", "Class 2 (Green) has weight w₂=2 out of Σw=6, guaranteeing at least 33% of outgoing link bandwidth R."),
-          title: "Phase 1 (Weights Assigned) · Step 2: Class 2 (Green) Queued with Weight w₂ = 2",
-          desc: "Class 2 (Green) is assigned weight w₂ = 2 (2/6 = 33% minimum bandwidth guarantee) and buffers [G1, G2]."
-        }),
-        buildFrame({
-          id: 3, phase: 0, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "WFQ",
-          hopLabel: "Classify → Q3 (w₃=1)", linkIndex: 2, dir: "fwd", fromCol: 0, toCol: 4,
-          srcMac: MACS.ROUTER_LAN, dstMac: MACS.ROUTER_WAN, srcIp: src, dstIp: dst,
-          l4: "tcp", srcPort: 52103, dstPort: 443, ipId: 0x0a03, ttl: 63, seq: 1001, ack: 5001, tcpFlags: 0x18,
-          dscpEcn: 0x00, dscpEcnLabel: "0x00 (Class 3 · w₃ = 1 → 17% share)",
-          badgeText: "Q3 (w₃=1)", pillText: "BLUE [B1] w₃=1", info: "Class 3 (Blue) gets weight w₃=1 → guaranteed 1/6 (17%) of R",
-          l7: mk("B1", "w3=1/6", "Class 3 (Blue) has weight w₃=1 out of Σw=6, guaranteeing 17% of link R so it can NEVER be starved!"),
-          title: "Phase 1 (Weights Assigned) · Step 3: Class 3 (Blue) Queued with Weight w₃ = 1",
-          desc: "Class 3 (Blue) is assigned weight w₃ = 1 (1/6 = 17%). Total weights Σw = 3 + 2 + 1 = 6. Each WFQ cycle serves 3 Red, 2 Green, and 1 Blue!"
-        }),
-        buildFrame({
-          id: 4, phase: 1, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "WFQ w₁",
-          hopLabel: "Q1 (w₁=3) → Link R", linkIndex: 3, dir: "fwd", fromCol: 2, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 52101, dstPort: 5060, ipId: 0x0a04, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (Class 1 · w₁ = 3 · 1 of 3)",
-          badgeText: "RED 1/3", pillText: "WFQ: R1 (w₁ 1/3)", info: "WFQ Service Share w₁/Σw = 3/6: Transmits R1 (1 of 3)",
-          l7: mk("R1", "w1:1/3", "Class 1 (w₁=3) receives its 1st of 3 weighted service slots in this cycle."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 2 (Red Share 3/6) · Step 4: WFQ Serves Red R1 (1 of 3)",
-          desc: "Because w₁ = 3, Class 1 (Red) receives 3 weighted service slots per 6-slot cycle (50% of R). Transmitting R1 (1 of 3)."
-        }),
-        buildFrame({
-          id: 5, phase: 1, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "WFQ w₁",
-          hopLabel: "Q1 (w₁=3) → Link R", linkIndex: 3, dir: "fwd", fromCol: 2, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 52101, dstPort: 5060, ipId: 0x0a05, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (Class 1 · w₁ = 3 · 2 of 3)",
-          badgeText: "RED 2/3", pillText: "WFQ: R2 (w₁ 2/3)", info: "WFQ Service Share w₁/Σw = 3/6: Transmits R2 (2 of 3)",
-          l7: mk("R2", "w1:2/3", "Class 1 (w₁=3) receives its 2nd of 3 weighted service slots in this cycle."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 2 (Red Share 3/6) · Step 5: WFQ Serves Red R2 (2 of 3)",
-          desc: "Transmitting R2 (2 of 3 for Class 1). Unlike equal Round Robin, WFQ gives higher-weight classes proportionally more link time!"
-        }),
-        buildFrame({
-          id: 6, phase: 1, phaseColor: "#f43f5e", markerId: "arr-red", flagClass: "flag-dns", protoLabel: "WFQ w₁",
-          hopLabel: "Q1 (w₁=3) → Link R", linkIndex: 3, dir: "fwd", fromCol: 2, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 52101, dstPort: 5060, ipId: 0x0a06, ttl: 63,
-          dscpEcn: 0xb8, dscpEcnLabel: "0xB8 (Class 1 · w₁ = 3 · 3 of 3)",
-          badgeText: "RED 3/3", pillText: "WFQ: R3 (w₁ 3/3)", info: "Class 1 completes its 3/6 (50%) weighted share → R1, R2, R3",
-          l7: mk("R3", "w1:3/3", "Class 1 completes its 3/6 (50%) cycle share; WFQ advances to Class 2 (Green, w₂=2)."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 2 (Red Share Complete) · Step 6: WFQ Serves Red R3 (3 of 3 = 50%)",
-          desc: "Class 1 (Red) finishes its 3/6 (50%) share of the cycle. WFQ now advances to Class 2 (Green, w₂ = 2)."
-        }),
-        buildFrame({
-          id: 7, phase: 2, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "WFQ w₂",
-          hopLabel: "Q2 (w₂=2) → Link R", linkIndex: 4, dir: "fwd", fromCol: 3, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 52102, dstPort: 5004, ipId: 0x0a07, ttl: 63,
-          dscpEcn: 0x88, dscpEcnLabel: "0x88 (Class 2 · w₂ = 2 · 1 of 2)",
-          badgeText: "GRN 1/2", pillText: "WFQ: G1 (w₂ 1/2)", info: "WFQ Service Share w₂/Σw = 2/6: Transmits G1 (1 of 2)",
-          l7: mk("G1", "w2:1/2", "Class 2 (w₂=2) receives its 1st of 2 weighted service slots (33% of R)."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 3 (Green Share 2/6) · Step 7: WFQ Serves Green G1 (1 of 2)",
-          desc: "Class 2 (Green) receives 2 weighted slots per cycle (2/6 = 33% of R). Transmitting G1 (1 of 2)."
-        }),
-        buildFrame({
-          id: 8, phase: 2, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "WFQ w₂",
-          hopLabel: "Q2 (w₂=2) → Link R", linkIndex: 4, dir: "fwd", fromCol: 3, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "udp", srcPort: 52102, dstPort: 5004, ipId: 0x0a08, ttl: 63,
-          dscpEcn: 0x88, dscpEcnLabel: "0x88 (Class 2 · w₂ = 2 · 2 of 2)",
-          badgeText: "GRN 2/2", pillText: "WFQ: G2 (w₂ 2/2)", info: "Class 2 completes its 2/6 (33%) weighted share → G1, G2",
-          l7: mk("G2", "w2:2/2", "Class 2 completes its 2/6 (33%) cycle share; WFQ advances to Class 3 (Blue, w₃=1)."),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 3 (Green Share Complete) · Step 8: WFQ Serves Green G2 (2 of 2 = 33%)",
-          desc: "Class 2 (Green) completes its 2/6 (33%) share. WFQ now services Class 3 (Blue, w₃ = 1)."
-        }),
-        buildFrame({
-          id: 9, phase: 3, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "WFQ w₃",
-          hopLabel: "Q3 (w₃=1) → Link R", linkIndex: 5, dir: "fwd", fromCol: 4, toCol: 5,
-          srcMac: MACS.ROUTER_WAN, dstMac: MACS.ISP, srcIp: src, dstIp: dst,
-          l4: "tcp", srcPort: 52103, dstPort: 443, ipId: 0x0a09, ttl: 63, seq: 1001, ack: 5001, tcpFlags: 0x18,
-          dscpEcn: 0x00, dscpEcnLabel: "0x00 (Class 3 · w₃ = 1 · 1 of 1)",
-          badgeText: "BLU 1/1", pillText: "WFQ: B1 (w₃ 1/1 = 17%)", info: "Cycle Complete! Shares: Red 50% (3/6), Grn 33% (2/6), Blu 17% (1/6)",
-          l7: mk("B1", "w3:1/1", "Class 3 (Blue) receives its guaranteed 1/6 (17%) minimum bandwidth share—combining priority weighting with zero starvation!"),
-          changedFields: ["srcMac", "dstMac"],
-          title: "Phase 4 (Blue Guaranteed Share) · Step 9: WFQ Serves Blue B1 (1 of 1 = 17%)",
-          desc: "WFQ cycle complete: [R1, R2, R3, G1, G2, B1]! Each class i receives minimum bandwidth R · wᵢ / Σwⱼ — preventing starvation while giving critical classes higher throughput!"
-        })
-      ];
-
-      return {
-        id: "router-sched-wfq",
-        topology: "router-sched",
-        schedMode: "wfq",
-        subtitle: "Output Scheduling (3) · 9 Steps · Kurose & Ross Weighted Fair Queueing (w₁=3, w₂=2, w₃=1)",
-        topoTitle: "Router Data Plane (6): Weighted Fair Queueing (WFQ) — Minimum Bandwidth Share wᵢ / Σwⱼ",
-        dimmedNodes: [],
-        phases: [
-          { label: "1. Weights (1–3)", startHop: 0, color: "#fbbf24" },
-          { label: "2. Red 50% (4–6)", startHop: 3, color: "#f43f5e" },
-          { label: "3. Grn 33% (7–8)", startHop: 6, color: "#34d399" },
-          { label: "4. Blu 17% (9)", startHop: 8, color: "#38bdf8" }
-        ],
-        hops
+        phases,
+        hops: rounds
       };
     }
 
@@ -2245,12 +1701,7 @@
     }
 
     const PROTOCOLS = {
-      "router-input": buildRouterInputProtocol(),
-      "router-switching": buildRouterSwitchingProtocol(),
-      "router-output": buildRouterOutputProtocol(),
-      "router-sched-priority": buildRouterSchedPriorityProtocol(),
-      "router-sched-rr": buildRouterSchedRRProtocol(),
-      "router-sched-wfq": buildRouterSchedWFQProtocol(),
+      "tcp-congestion": buildTcpCongestionProtocol(ccConfig),
       "tcp-handshake": buildTcpHandshakeProtocol(),
       "tcp-retransmit": buildTcpRetransmitProtocol(),
       "udp-exchange": buildUdpExchangeProtocol(),
@@ -2270,7 +1721,7 @@
     const HOP_DURATION_MS = 1450;
 
     const state = {
-      protocolId: "router-input",
+      protocolId: "tcp-congestion",
       hopIndex: 0,
       progress: 0,
       isPlaying: false,
@@ -2278,7 +1729,9 @@
       selectedHopIndex: 0,
       lockedRange: null,
       hoveredRange: null,
-      collapsedLayers: {}
+      collapsedLayers: {},
+      bitFlipMode: false,
+      flippedBytes: {}
     };
 
     const getProto = () => PROTOCOLS[state.protocolId];
@@ -2313,16 +1766,28 @@
       t4ServerIpTxt: document.getElementById("t4-server-ip-txt"),
       topoDns: document.getElementById("topo-dns"),
       topoCache: document.getElementById("topo-cache"),
-      topoRouter3x3: document.getElementById("topo-router-3x3"),
-      topoRouterSched: document.getElementById("topo-router-sched"),
-      r3TimePill: document.getElementById("r3-time-pill"),
-      r3FabricBadge: document.getElementById("r3-fabric-badge"),
-      r3HolNote: document.getElementById("r3-hol-note"),
-      rsFormulaPill: document.getElementById("rs-formula-pill"),
-      rsCyclicArc: document.getElementById("rs-cyclic-arc"),
-      rsServerTxt: document.getElementById("rs-server-txt"),
-      rsDepartTxt: document.getElementById("rs-depart-txt"),
-      rsTlSlots: document.getElementById("rs-tl-slots"),
+      labControls: document.getElementById("lab-controls"),
+      topoTcpCc: document.getElementById("topo-tcp-cc"),
+      ccChartGrid: document.getElementById("cc-chart-grid"),
+      ccSsthreshPath: document.getElementById("cc-ssthresh-path"),
+      ccCwndSegments: document.getElementById("cc-cwnd-segments"),
+      ccLossMarkers: document.getElementById("cc-loss-markers"),
+      ccRoundDots: document.getElementById("cc-round-dots"),
+      ccAlgoBadge: document.getElementById("cc-algo-badge"),
+      ccStatCwnd: document.getElementById("cc-stat-cwnd"),
+      ccStatBytes: document.getElementById("cc-stat-bytes"),
+      ccStatSsthresh: document.getElementById("cc-stat-ssthresh"),
+      ccStatState: document.getElementById("cc-stat-state"),
+      ccStatRule: document.getElementById("cc-stat-rule"),
+      ccAlgoReno: document.getElementById("cc-algo-reno"),
+      ccAlgoTahoe: document.getElementById("cc-algo-tahoe"),
+      ccSsthreshSlider: document.getElementById("cc-ssthresh-slider"),
+      ccSsthreshVal: document.getElementById("cc-ssthresh-val"),
+      ccDupSelect: document.getElementById("cc-dup-select"),
+      ccRtoSelect: document.getElementById("cc-rto-select"),
+      btnBitflip: document.getElementById("btn-bitflip"),
+      btnBitflipReset: document.getElementById("btn-bitflip-reset"),
+      checksumLiveBadge: document.getElementById("checksum-live-badge"),
       tcExplicitDnsLink: document.getElementById("tc-explicit-dns-link"),
       tcTransparentDnsLink: document.getElementById("tc-transparent-dns-link"),
       tcLink0Label: document.getElementById("tc-link-0-label"),
@@ -2381,99 +1846,123 @@
         { fwd: document.getElementById("tc-link-4-fwd"), rev: document.getElementById("tc-link-4-rev"), label: "Origin Backbone (TCP/80)", nodes: [4, 5] },
         { fwd: document.getElementById("tc-link-5-fwd"), rev: document.getElementById("tc-link-5-rev"), label: "Client → Local DNS (UDP/53)", nodes: [0, 2] }
       ],
-      "router-3x3": [
-        { fwd: document.getElementById("r3-link-0-fwd"), rev: document.getElementById("r3-link-0-rev"), label: "In 1 → Out 1 (Red)", nodes: [0, 3] },
-        { fwd: document.getElementById("r3-link-1-fwd"), rev: document.getElementById("r3-link-1-rev"), label: "In 1 → Out 2 (Blue)", nodes: [0, 4] },
-        { fwd: document.getElementById("r3-link-2-fwd"), rev: document.getElementById("r3-link-2-rev"), label: "In 1 → Out 3 (Green)", nodes: [0, 5] },
-        { fwd: document.getElementById("r3-link-3-fwd"), rev: document.getElementById("r3-link-3-rev"), label: "In 2 → Out 2 (Blue)", nodes: [1, 4] },
-        { fwd: document.getElementById("r3-link-4-fwd"), rev: document.getElementById("r3-link-4-rev"), label: "In 3 → Out 1 (Red Contention)", nodes: [2, 3] },
-        { fwd: document.getElementById("r3-link-5-fwd"), rev: document.getElementById("r3-link-5-rev"), label: "In 3 → Out 3 (Green)", nodes: [2, 5] },
-        { fwd: document.getElementById("r3-link-6-fwd"), rev: document.getElementById("r3-link-6-rev"), label: "Out 1 Buffer → Link 1", nodes: [3] },
-        { fwd: document.getElementById("r3-link-7-fwd"), rev: document.getElementById("r3-link-7-rev"), label: "Out 2 Buffer → Link 2", nodes: [4] },
-        { fwd: document.getElementById("r3-link-8-fwd"), rev: document.getElementById("r3-link-8-rev"), label: "Out 3 Buffer → Link 3", nodes: [5] }
-      ],
-      "router-sched": [
-        { fwd: document.getElementById("rs-link-0-fwd"), rev: document.getElementById("rs-link-0-rev"), label: "Classifier → Q1 (Red)", nodes: [0, 1] },
-        { fwd: document.getElementById("rs-link-1-fwd"), rev: document.getElementById("rs-link-1-rev"), label: "Classifier → Q2 (Green)", nodes: [0, 2] },
-        { fwd: document.getElementById("rs-link-2-fwd"), rev: document.getElementById("rs-link-2-rev"), label: "Classifier → Q3 (Blue)", nodes: [0, 3] },
-        { fwd: document.getElementById("rs-link-3-fwd"), rev: document.getElementById("rs-link-3-rev"), label: "Q1 (Red) → Link R → Depart", nodes: [1, 4, 5] },
-        { fwd: document.getElementById("rs-link-4-fwd"), rev: document.getElementById("rs-link-4-rev"), label: "Q2 (Green) → Link R → Depart", nodes: [2, 4, 5] },
-        { fwd: document.getElementById("rs-link-5-fwd"), rev: document.getElementById("rs-link-5-rev"), label: "Q3 (Blue) → Link R → Depart", nodes: [3, 4, 5] },
-        { fwd: document.getElementById("rs-link-6-fwd"), rev: document.getElementById("rs-link-6-rev"), label: "Q2 (Green) → Link R (In Service)", nodes: [2, 4] },
-        { fwd: document.getElementById("rs-link-7-fwd"), rev: document.getElementById("rs-link-7-rev"), label: "Link R → Departures", nodes: [4, 5] },
-        { fwd: document.getElementById("rs-link-8-fwd"), rev: document.getElementById("rs-link-8-rev"), label: "Arrivals → Empty Q1 → Link R", nodes: [0, 1, 4] }
+      "tcp-cc": [
+        { fwd: document.getElementById("cc-link-0-fwd"), rev: document.getElementById("cc-link-0-rev"), label: "TCP Sender ↔ Receiver", nodes: [0, 1] }
       ]
     };
 
     /* =========================================================================
        5. BADGE STYLING & LIVE DEVICE STATES
        ========================================================================= */
-    const SLOT_PALETTE = {
-      empty:  { fill: "#1e293b", stroke: "#334155", text: "#64748b" },
-      red:    { fill: "rgba(244,63,94,0.28)", stroke: "#f43f5e", text: "#fecdd3" },
-      blue:   { fill: "rgba(56,189,248,0.24)", stroke: "#38bdf8", text: "#bae6fd" },
-      green:  { fill: "rgba(52,211,153,0.24)", stroke: "#34d399", text: "#a7f3d0" },
-      amber:  { fill: "rgba(251,191,36,0.24)", stroke: "#fbbf24", text: "#fde68a" },
-      purple: { fill: "rgba(192,132,252,0.24)", stroke: "#c084fc", text: "#e9d5ff" },
-      lime:   { fill: "rgba(163,230,53,0.26)", stroke: "#a3e635", text: "#d9f99d" }
-    };
+    function renderTcpCcChart() {
+      const proto = getProto();
+      const hops = proto.hops;
+      const curIdx = state.hopIndex;
+      const curHop = hops[curIdx];
+      const meta = curHop.ccMeta;
 
-    function paintSlot(rectId, txtId, item, emptyLbl = "—") {
-      const r = document.getElementById(rectId);
-      const t = document.getElementById(txtId);
-      if (!r || !t) return;
-      const p = item ? (SLOT_PALETTE[item.c] || SLOT_PALETTE.blue) : SLOT_PALETTE.empty;
-      r.setAttribute("fill", p.fill);
-      r.setAttribute("stroke", p.stroke);
-      t.textContent = item ? item.t : emptyLbl;
-      t.setAttribute("fill", p.text);
-    }
+      const x0 = 58, x1 = 736, y0 = 46, y1 = 236;
+      const maxVal = Math.max(16, ...hops.map(h => Math.max(h.ccMeta.cwnd, h.ccMeta.ssthresh)));
+      const yMax = Math.ceil((maxVal + 2) / 4) * 4;
+      const xOf = idx => x0 + (idx / Math.max(1, hops.length - 1)) * (x1 - x0);
+      const yOf = val => y1 - (val / yMax) * (y1 - y0);
 
-    function render3x3Queues(inQueues, outQueues, inLabels, outLabels, holNote = "") {
-      for (let q = 0; q < 3; q++) {
-        const lblIn = document.getElementById(`r3-in-lbl-${q}`);
-        if (lblIn) lblIn.textContent = inLabels[q] || "";
-        const lblOut = document.getElementById(`r3-out-lbl-${q}`);
-        if (lblOut) lblOut.textContent = outLabels[q] || "";
-        for (let s = 0; s < 3; s++) {
-          paintSlot(`r3-inq-${q}-${s}`, `r3-int-${q}-${s}`, (inQueues[q] || [])[s], "—");
-          paintSlot(`r3-outq-${q}-${s}`, `r3-outt-${q}-${s}`, (outQueues[q] || [])[s], "EMPTY");
+      // 1. Grid & axes
+      let gridHtml = "";
+      const step = yMax > 20 ? 8 : 4;
+      for (let v = 0; v <= yMax; v += step) {
+        const y = yOf(v).toFixed(1);
+        gridHtml += `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="#1e293b" stroke-width="1" />`;
+        gridHtml += `<text x="${x0 - 8}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" fill="#64748b" font-size="9.5" font-family="monospace">${v}</text>`;
+      }
+      gridHtml += `<line x1="${x0}" y1="${y0}" x2="${x0}" y2="${y1}" stroke="#334155" stroke-width="1.3" />`;
+      gridHtml += `<line x1="${x0}" y1="${y1}" x2="${x1}" y2="${y1}" stroke="#334155" stroke-width="1.3" />`;
+      gridHtml += `<text x="20" y="${((y0 + y1) / 2).toFixed(1)}" text-anchor="middle" fill="#64748b" font-size="9.5" font-family="monospace" transform="rotate(-90 20 ${((y0 + y1) / 2).toFixed(1)})">cwnd (MSS)</text>`;
+
+      hops.forEach((h, i) => {
+        const x = xOf(i).toFixed(1);
+        gridHtml += `<text x="${x}" y="${y1 + 16}" text-anchor="middle" fill="${i === curIdx ? "#f8fafc" : "#64748b"}" font-size="9.5" font-weight="${i === curIdx ? 700 : 500}" font-family="monospace">${h.ccMeta.round}</text>`;
+      });
+      el.ccChartGrid.innerHTML = gridHtml;
+
+      // 2. ssthresh dashed step-line across all rounds
+      let ssthD = "";
+      hops.forEach((h, i) => {
+        const x = xOf(i).toFixed(1);
+        const y = yOf(h.ccMeta.ssthresh).toFixed(1);
+        if (i === 0) ssthD = `M ${x} ${y}`;
+        else {
+          const prevY = yOf(hops[i - 1].ccMeta.ssthresh).toFixed(1);
+          ssthD += ` L ${x} ${prevY} L ${x} ${y}`;
         }
-      }
-      el.r3HolNote.textContent = holNote;
-    }
+      });
+      el.ccSsthreshPath.setAttribute("d", ssthD);
 
-    function renderSchedQueues(queues, serverTxt, departList, timelineItems, serverTheme = "empty") {
-      for (let q = 0; q < 3; q++) {
-        for (let s = 0; s < 3; s++) {
-          paintSlot(`rs-qslot-${q}-${s}`, `rs-qtxt-${q}-${s}`, (queues[q] || [])[s], "—");
-        }
+      // 3. Faint preview path for future rounds + glowing solid segments up to current round
+      let segHtml = "";
+      if (hops.length > 1) {
+        const fullD = hops.map((h, i) => `${i === 0 ? "M" : "L"} ${xOf(i).toFixed(1)} ${yOf(h.ccMeta.cwnd).toFixed(1)}`).join(" ");
+        segHtml += `<path d="${fullD}" fill="none" stroke="#334155" stroke-width="2" stroke-dasharray="4 4" opacity="0.65" />`;
       }
-      el.rsServerTxt.textContent = serverTxt;
-      const srvRing = document.getElementById("rs-ring-4");
-      const srvPal = SLOT_PALETTE[serverTheme] || SLOT_PALETTE.empty;
-      if (srvRing) {
-        srvRing.setAttribute("fill", serverTheme === "empty" ? "#0f172a" : srvPal.fill);
-        srvRing.setAttribute("stroke", serverTheme === "empty" ? "#2dd4bf" : srvPal.stroke);
+      for (let i = 0; i < curIdx; i++) {
+        const a = hops[i], b = hops[i + 1];
+        const xA = xOf(i).toFixed(1), yA = yOf(a.ccMeta.cwnd).toFixed(1);
+        const xB = xOf(i + 1).toFixed(1), yB = yOf(b.ccMeta.cwnd).toFixed(1);
+        const col = a.ccMeta.eventType === "rto" ? "#f43f5e" : a.ccMeta.eventType === "dup" ? "#c084fc" : a.phaseColor;
+        segHtml += `<line x1="${xA}" y1="${yA}" x2="${xB}" y2="${yB}" stroke="${col}" stroke-width="3" stroke-linecap="round" />`;
       }
-      el.rsServerTxt.setAttribute("fill", serverTheme === "empty" ? "#f1f5f9" : srvPal.text);
-      el.rsDepartTxt.textContent = departList.length ? `[${departList.join(", ")}]` : "[ ]";
+      // Animated partial segment from curIdx -> curIdx + 1 while playing
+      if (curIdx < hops.length - 1 && state.progress > 0.05) {
+        const a = hops[curIdx], b = hops[curIdx + 1];
+        const xA = xOf(curIdx), yA = yOf(a.ccMeta.cwnd);
+        const xB = xOf(curIdx + 1), yB = yOf(b.ccMeta.cwnd);
+        const p = Math.min(1, state.progress);
+        const col = a.ccMeta.eventType === "rto" ? "#f43f5e" : a.ccMeta.eventType === "dup" ? "#c084fc" : a.phaseColor;
+        segHtml += `<line x1="${xA.toFixed(1)}" y1="${yA.toFixed(1)}" x2="${(xA + (xB - xA) * p).toFixed(1)}" y2="${(yA + (yB - yA) * p).toFixed(1)}" stroke="${col}" stroke-width="3" stroke-linecap="round" />`;
+      }
+      el.ccCwndSegments.innerHTML = segHtml;
 
-      // Render bottom 6-slot Service Timeline Strip
-      const slotW = 172;
-      let tlHtml = "";
-      for (let i = 0; i < 6; i++) {
-        const item = timelineItems[i];
-        const x = 6 + i * (slotW + 5);
-        const pal = item ? (SLOT_PALETTE[item.c] || SLOT_PALETTE.empty) : SLOT_PALETTE.empty;
-        tlHtml += `
-          <rect x="${x}" y="22" width="${slotW}" height="24" rx="4" fill="${pal.fill}" stroke="${pal.stroke}" stroke-width="1.2" />
-          <text x="${x + slotW / 2}" y="38" text-anchor="middle" fill="${pal.text}" font-size="9.5" font-weight="700" font-family="monospace">
-            ${item ? item.t : `Slot ${i + 1}`}
-          </text>
+      // 4. Loss callout markers
+      let lossHtml = "";
+      hops.forEach((h, i) => {
+        if (h.ccMeta.eventType !== "dup" && h.ccMeta.eventType !== "rto") return;
+        const x = xOf(i), y = yOf(h.ccMeta.cwnd);
+        const isRto = h.ccMeta.eventType === "rto";
+        const col = isRto ? "#f43f5e" : "#c084fc";
+        const lbl = isRto ? "RTO" : "3 DUP";
+        const tagY = Math.max(y0 + 8, y - 16);
+        lossHtml += `
+          <rect x="${(x - 24).toFixed(1)}" y="${(tagY - 10).toFixed(1)}" width="48" height="15" rx="4" fill="#0f172a" stroke="${col}" stroke-width="1" opacity="${i <= curIdx ? 1 : 0.45}" />
+          <text x="${x.toFixed(1)}" y="${(tagY + 0.5).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="8.5" font-weight="800" font-family="monospace" opacity="${i <= curIdx ? 1 : 0.45}">${lbl}</text>
         `;
-      }
-      el.rsTlSlots.innerHTML = tlHtml;
+      });
+      el.ccLossMarkers.innerHTML = lossHtml;
+
+      // 5. Clickable round dots
+      el.ccRoundDots.innerHTML = hops.map((h, i) => {
+        const x = xOf(i).toFixed(1), y = yOf(h.ccMeta.cwnd).toFixed(1);
+        const isCur = i === curIdx;
+        const isPast = i <= curIdx;
+        const r = isCur ? 6.5 : 4.2;
+        return `
+          <circle class="cc-round-dot" data-cc-round="${i}" cx="${x}" cy="${y}" r="${r}"
+                  fill="${isPast ? h.phaseColor : "#1e293b"}" stroke="${isCur ? "#f8fafc" : h.phaseColor}"
+                  stroke-width="${isCur ? 2.2 : 1.4}" opacity="${isPast ? 1 : 0.55}"
+                  ${isCur ? 'filter="url(#glow-active)"' : ""}>
+            <title>RTT ${h.ccMeta.round}: cwnd=${h.ccMeta.cwnd} MSS, ssthresh=${h.ccMeta.ssthresh} MSS (Click to jump)</title>
+          </circle>
+        `;
+      }).join("");
+
+      // 6. Telemetry readout cards
+      el.ccAlgoBadge.textContent = meta.algo === "reno" ? "TCP RENO" : "TCP TAHOE";
+      el.ccStatCwnd.textContent = `${meta.cwnd} MSS`;
+      el.ccStatCwnd.setAttribute("fill", curHop.phaseColor);
+      el.ccStatBytes.textContent = `${(meta.cwnd * 1460).toLocaleString()} B`;
+      el.ccStatSsthresh.textContent = `${meta.ssthresh} MSS`;
+      el.ccStatState.textContent = meta.stateLabel;
+      el.ccStatState.setAttribute("fill", curHop.phaseColor);
+      el.ccStatRule.textContent = meta.ruleText;
     }
 
     function styleSvgBadge(prefix, idx, label, theme) {
@@ -2502,229 +1991,8 @@
       const h = state.hopIndex;
       const p = state.progress;
 
-      if (proto.topology === "router-3x3") {
-        const R = t => ({ t, c: "red" }), B = t => ({ t, c: "blue" }), G = t => ({ t, c: "green" }), E = t => ({ t, c: "lime" });
-        const tx0 = document.getElementById("r3-tx-lbl-0");
-        const tx1 = document.getElementById("r3-tx-lbl-1");
-        const tx2 = document.getElementById("r3-tx-lbl-2");
-        if (tx0) tx0.textContent = "Link 1 (R)";
-        if (tx1) tx1.textContent = "Link 2 (R)";
-        if (tx2) tx2.textContent = "Link 3 (R)";
-
-        if (proto.id === "router-input") {
-          // Exact Screenshot 1 states across t, t+1, t+2 (leaves InQ at p>=0.12, lands in OutQ at p>=0.82)
-          el.r3TimePill.textContent = h < 3 ? "Time Slot: t · Output Port Contention (1 × R)" : h < 5 ? "Time Slot: t+1 · Green Suffers HOL Blocking!" : "Time Slot: t+2 · Green Finally Unblocked";
-          el.r3FabricBadge.textContent = "Fabric: 1 Pkt / Output";
-
-          const inQ = [
-            h === 0 ? (p < 0.12 ? [R("RED #1"), B("BLUE #2")] : [B("BLUE #2")]) : h < 3 ? [B("BLUE #2")] : (h === 3 && p < 0.12) ? [B("BLUE #2")] : [],
-            h < 1 ? [B("BLUE #1")] : (h === 1 && p < 0.12) ? [B("BLUE #1")] : [],
-            h < 4 ? [R("RED #2"), G("GRN #1")] : (h === 4 && p < 0.12) ? [R("RED #2"), G("GRN #1")] : (h === 4 || (h === 5 && p < 0.12)) ? [G("GRN #1")] : []
-          ];
-          const outQ = [
-            h === 0 && p < 0.82 ? [] : h < 4 ? [R("RED #1")] : (h === 4 && p < 0.82) ? [R("RED #1")] : [R("RED #1"), R("RED #2")],
-            h < 1 || (h === 1 && p < 0.82) ? [] : h < 3 || (h === 3 && p < 0.82) ? [B("BLUE #1")] : [B("BLUE #1"), B("BLUE #2")],
-            (h === 5 && p >= 0.82) ? [G("GRN #1")] : []
-          ];
-          const holMsg = h === 2 ? "✕ RED #2 BLOCKED → TRAPS GREEN #1!" : h === 4 ? "⚠ HOL BLOCKING: GREEN #1 WAITS WHILE OUT 3 IS EMPTY!" : "";
-          render3x3Queues(
-            inQ, outQ,
-            [`In 1 (${inQ[0].length})`, `In 2 (${inQ[1].length})`, h === 2 ? "BLOCKED!" : h === 4 ? "HOL BLOCK!" : `In 3 (${inQ[2].length})`],
-            [`Out 1: ${outQ[0].length}/3`, `Out 2: ${outQ[1].length}/3`, outQ[2].length === 0 && h >= 2 ? "EMPTY & IDLE!" : `Out 3: ${outQ[2].length}/3`],
-            holMsg
-          );
-        } else if (proto.id === "router-switching") {
-          el.r3TimePill.textContent = h === 0 ? "1st-Gen: Switching via Memory (≤ B/2)" : h === 1 ? "2nd-Gen: Shared Bus (1 Pkt at a Time)" : "3rd-Gen: Crossbar Matrix (3 × R_line Parallel!)";
-          el.r3FabricBadge.textContent = h === 0 ? "Via CPU & RAM" : h === 1 ? "Single Shared Bus" : "2N Crossbar Buses";
-          const inQ = [
-            (h === 0 && p < 0.12) ? [R("MEM")] : (h === 2 && p < 0.12) ? [R("XBAR 1")] : [],
-            (h === 1 && p < 0.12) ? [B("BUS")] : (h === 2 || (h === 3 && p < 0.12)) ? [B("XBAR 2")] : [],
-            (h === 2 || h === 3 || (h === 4 && p < 0.12)) ? [G("XBAR 3")] : []
-          ];
-          const outQ = [
-            (h === 0 && p >= 0.82) || h === 1 ? [R("MEM")]
-              : (h === 2 && p >= 0.82) || h === 3 || h === 4 || (h === 5 && p < 0.15) ? [R("XBAR 1")] : [],
-            (h === 1 && p >= 0.82) ? [B("BUS")]
-              : (h === 3 && p >= 0.82) || h === 4 || h === 5 ? [B("XBAR 2")] : [],
-            (h === 4 && p >= 0.82) || h === 5 ? [G("XBAR 3")] : []
-          ];
-          if (tx0 && h === 5 && p >= 0.82) tx0.textContent = "Link 1: Tx XBAR 1 ✓";
-          render3x3Queues(inQ, outQ, [`In 1 (${inQ[0].length})`, `In 2 (${inQ[1].length})`, `In 3 (${inQ[2].length})`], [`Out 1: ${outQ[0].length}/3`, `Out 2: ${outQ[1].length}/3`, `Out 3: ${outQ[2].length}/3`], "");
-        } else {
-          // router-output (9 steps: Exact Screenshot 2 + ECN + Tail Drop + True FIFO Drain Red#1 -> Red#2 -> #3 ECN)
-          el.r3TimePill.textContent = h < 3 ? "Time Slot: t · Fabric Speed N × R_line" : h < 5 ? "Time Slot: t+1 · Output Buffer Queuing & ECN" : h === 5 ? "BUFFER OVERFLOW! Tail Drop at Out 1" : "Time Slot: t+2 · Link 1 Drains Out 1 (FIFO)";
-          el.r3FabricBadge.textContent = "Speedup: N × R_line";
-          const inQ = [
-            (h === 0 && p < 0.12) ? [R("RED #1"), G("GRN #1"), B("BLU #2")]
-              : h < 3 || (h === 3 && p < 0.12) ? [G("GRN #1"), B("BLU #2")]
-              : (h === 5 && p < 0.12) ? [R("RED #4"), B("BLU #2")] : [B("BLU #2")],
-            h < 2 || (h === 2 && p < 0.12) ? [B("BLU #1")] : [],
-            h < 1 || (h === 1 && p < 0.12) ? [R("RED #2"), R("RED #3")] : h < 4 || (h === 4 && p < 0.12) ? [R("RED #3")] : []
-          ];
-          let out0 = [];
-          if (h === 0) out0 = p >= 0.82 ? [R("RED #1")] : [];
-          else if (h === 1) out0 = p >= 0.82 ? [R("RED #1"), R("RED #2")] : [R("RED #1")];
-          else if (h < 4) out0 = [R("RED #1"), R("RED #2")];
-          else if (h === 4) out0 = p >= 0.82 ? [R("RED #1"), R("RED #2"), E("#3 ECN")] : [R("RED #1"), R("RED #2")];
-          else if (h === 5) out0 = [R("RED #1"), R("RED #2"), E("#3 ECN")];
-          else if (h === 6) out0 = p < 0.15 ? [R("RED #1"), R("RED #2"), E("#3 ECN")] : [R("RED #2"), E("#3 ECN")];
-          else if (h === 7) out0 = p < 0.15 ? [R("RED #2"), E("#3 ECN")] : [E("#3 ECN")];
-          else out0 = p < 0.15 ? [E("#3 ECN")] : [];
-
-          const outQ = [
-            out0,
-            h > 2 || (h === 2 && p >= 0.82) ? [B("BLU #1")] : [],
-            h > 3 || (h === 3 && p >= 0.82) ? [G("GRN #1")] : []
-          ];
-          if (tx0) {
-            if (h === 6 && p >= 0.82) tx0.textContent = "Tx: [#1]";
-            else if (h === 7) tx0.textContent = p >= 0.82 ? "Tx: [#1, #2]" : "Tx: [#1]";
-            else if (h === 8) tx0.textContent = p >= 0.82 ? "Tx: [#1, #2, #3 ECN]" : "Tx: [#1, #2]";
-          }
-          const note = h === 5 ? "✕ OUT 1 BUFFER 3/3 FULL → TAIL DROP DISCARDS RED #4!" : h === 4 ? "⚡ AQM SETS ECN=11 (CE) ON RED #3 IN IPv4 BYTE 15!" : "";
-          render3x3Queues(
-            inQ, outQ,
-            [`In 1 (${inQ[0].length})`, `In 2 (${inQ[1].length})`, `In 3 (${inQ[2].length})`],
-            [h === 5 ? "FULL 3/3 (DROP!)" : h === 4 ? "3/3 (ECN MARK!)" : `Out 1: ${outQ[0].length}/3`, `Out 2: ${outQ[1].length}/3`, `Out 3: ${outQ[2].length}/3`],
-            note
-          );
-        }
-      } else if (proto.topology === "router-sched") {
-        const R = t => ({ t, c: "red" }), G = t => ({ t, c: "green" }), B = t => ({ t, c: "blue" }), I = t => ({ t, c: "empty" });
-
-        if (proto.id === "router-sched-priority") {
-          // Exact Screenshot 3: 1(R), 2(G), 3(R), 4(R while 2 busy), 5(G) -> Service [1][3][2][4][IDLE][5]
-          // Packets land in queue at p>=0.82 and leave queue at p>=0.12 so they never vanish or pop in early!
-          let qHigh = [];
-          if (h === 2) qHigh = p >= 0.82 ? [R("PKT 3")] : [];
-          else if (h === 3) qHigh = p < 0.12 ? [R("PKT 3")] : [];
-          else if (h === 5) qHigh = p >= 0.82 ? [R("PKT 4")] : [];
-          else if (h === 6) qHigh = [R("PKT 4")];
-          else if (h === 7) qHigh = p < 0.12 ? [R("PKT 4")] : [];
-
-          let qLow = [];
-          if (h === 1) qLow = p >= 0.82 ? [G("PKT 2")] : [];
-          else if (h === 2 || h === 3) qLow = [G("PKT 2")];
-          else if (h === 4) qLow = p < 0.12 ? [G("PKT 2")] : [];
-          else if (h === 8) qLow = p >= 0.82 ? [G("PKT 5")] : [];
-          else if (h === 9) qLow = p < 0.12 ? [G("PKT 5")] : [];
-
-          let srv = "IDLE", srvTheme = "empty";
-          if (h === 0) { if (p >= 0.82) { srv = "PKT 1 (H)"; srvTheme = "red"; } }
-          else if (h === 1) { srv = "PKT 1 (H)"; srvTheme = "red"; }
-          else if (h === 2) { if (p < 0.85) { srv = "PKT 1 (H)"; srvTheme = "red"; } }
-          else if (h === 3) { if (p >= 0.32 && p < 0.85) { srv = "PKT 3 (H)"; srvTheme = "red"; } }
-          else if (h === 4) { if (p >= 0.82) { srv = "PKT 2 (L)"; srvTheme = "green"; } }
-          else if (h === 5) { srv = "PKT 2 (L)"; srvTheme = "green"; }
-          else if (h === 6) { if (p < 0.25) { srv = "PKT 2 (L)"; srvTheme = "green"; } }
-          else if (h === 7) { if (p >= 0.32 && p < 0.85) { srv = "PKT 4 (H)"; srvTheme = "red"; } }
-          else if (h === 9) { if (p >= 0.32 && p < 0.85) { srv = "PKT 5 (L)"; srvTheme = "green"; } }
-
-          const deps =
-            h < 2 ? []
-            : h === 2 ? (p >= 0.85 ? ["1"] : [])
-            : h === 3 ? (p >= 0.85 ? ["1", "3"] : ["1"])
-            : h < 6 ? ["1", "3"]
-            : h === 6 ? (p >= 0.85 ? ["1", "3", "2"] : ["1", "3"])
-            : h === 7 ? (p >= 0.85 ? ["1", "3", "2", "4"] : ["1", "3", "2"])
-            : h === 8 ? ["1", "3", "2", "4"]
-            : (p >= 0.85 ? ["1", "3", "2", "4", "5"] : ["1", "3", "2", "4"]);
-
-          const tl = [
-            (h > 0 || p >= 0.82) ? R("t0–1: PKT 1 (H)") : null,
-            (h > 3 || (h === 3 && p >= 0.32)) ? R("t1–2: PKT 3 (H)") : null,
-            (h > 4 || (h === 4 && p >= 0.82)) ? G("t2–3: PKT 2 (L)") : null,
-            (h > 7 || (h === 7 && p >= 0.32)) ? R("t3–4: PKT 4 (H)") : null,
-            h >= 8 ? I("t4–5: IDLE") : null,
-            (h === 9 && p >= 0.32) ? G("t5–6: PKT 5 (L)") : null
-          ];
-          renderSchedQueues([qHigh, qLow, []], srv, deps, tl, srvTheme);
-        } else if (proto.id === "router-sched-rr") {
-          // Exact Screenshot 4: Round Robin Cyclic [R1, G1, B1, R2, G2, R3]
-          let qR = [];
-          if (h === 0) qR = p >= 0.82 ? [R("R1"), R("R2"), R("R3")] : [];
-          else if (h === 1 || h === 2) qR = [R("R1"), R("R2"), R("R3")];
-          else if (h === 3) qR = p < 0.12 ? [R("R1"), R("R2"), R("R3")] : [R("R2"), R("R3")];
-          else if (h === 4 || h === 5) qR = [R("R2"), R("R3")];
-          else if (h === 6) qR = p < 0.12 ? [R("R2"), R("R3")] : [R("R3")];
-          else if (h === 7) qR = [R("R3")];
-          else if (h === 8) qR = p < 0.12 ? [R("R3")] : [];
-
-          let qG = [];
-          if (h === 1) qG = p >= 0.82 ? [G("G1"), G("G2")] : [];
-          else if (h === 2 || h === 3) qG = [G("G1"), G("G2")];
-          else if (h === 4) qG = p < 0.12 ? [G("G1"), G("G2")] : [G("G2")];
-          else if (h === 5 || h === 6) qG = [G("G2")];
-          else if (h === 7) qG = p < 0.12 ? [G("G2")] : [];
-
-          let qB = [];
-          if (h === 2) qB = p >= 0.82 ? [B("B1")] : [];
-          else if (h === 3 || h === 4) qB = [B("B1")];
-          else if (h === 5) qB = p < 0.12 ? [B("B1")] : [];
-
-          const srvList = [
-            { t: "C1: R1", c: "red" }, { t: "C1: G1", c: "green" }, { t: "C1: B1", c: "blue" },
-            { t: "C2: R2", c: "red" }, { t: "C2: G2", c: "green" }, { t: "C3: R3", c: "red" }
-          ];
-          let srv = h < 3 ? "IDLE" : "IDLE", srvTheme = "empty";
-          if (h >= 3 && p >= 0.32 && p < 0.85) {
-            srv = srvList[h - 3].t;
-            srvTheme = srvList[h - 3].c;
-          }
-
-          const allDeps = ["R1", "G1", "B1", "R2", "G2", "R3"];
-          const depCount = h < 3 ? 0 : (h - 3) + (p >= 0.85 ? 1 : 0);
-          const tl = [
-            (h > 3 || (h === 3 && p >= 0.32)) ? R("C1: R1 (Red)") : null,
-            (h > 4 || (h === 4 && p >= 0.32)) ? G("C1: G1 (Grn)") : null,
-            (h > 5 || (h === 5 && p >= 0.32)) ? B("C1: B1 (Blu)") : null,
-            (h > 6 || (h === 6 && p >= 0.32)) ? R("C2: R2 (Red)") : null,
-            (h > 7 || (h === 7 && p >= 0.32)) ? G("C2: G2 (Grn)") : null,
-            (h === 8 && p >= 0.32) ? R("C3: R3 (Skip)") : null
-          ];
-          renderSchedQueues([qR, qG, qB], srv, allDeps.slice(0, depCount), tl, srvTheme);
-        } else {
-          // router-sched-wfq (Screenshot 5: w1=3, w2=2, w3=1 -> [R1, R2, R3, G1, G2, B1])
-          let qR = [];
-          if (h === 0) qR = p >= 0.82 ? [R("R1"), R("R2"), R("R3")] : [];
-          else if (h === 1 || h === 2) qR = [R("R1"), R("R2"), R("R3")];
-          else if (h === 3) qR = p < 0.12 ? [R("R1"), R("R2"), R("R3")] : [R("R2"), R("R3")];
-          else if (h === 4) qR = p < 0.12 ? [R("R2"), R("R3")] : [R("R3")];
-          else if (h === 5) qR = p < 0.12 ? [R("R3")] : [];
-
-          let qG = [];
-          if (h === 1) qG = p >= 0.82 ? [G("G1"), G("G2")] : [];
-          else if (h >= 2 && h <= 5) qG = [G("G1"), G("G2")];
-          else if (h === 6) qG = p < 0.12 ? [G("G1"), G("G2")] : [G("G2")];
-          else if (h === 7) qG = p < 0.12 ? [G("G2")] : [];
-
-          let qB = [];
-          if (h === 2) qB = p >= 0.82 ? [B("B1")] : [];
-          else if (h >= 3 && h <= 7) qB = [B("B1")];
-          else if (h === 8) qB = p < 0.12 ? [B("B1")] : [];
-
-          const srvList = [
-            { t: "w₁: R1", c: "red" }, { t: "w₁: R2", c: "red" }, { t: "w₁: R3", c: "red" },
-            { t: "w₂: G1", c: "green" }, { t: "w₂: G2", c: "green" }, { t: "w₃: B1", c: "blue" }
-          ];
-          let srv = "IDLE", srvTheme = "empty";
-          if (h >= 3 && p >= 0.32 && p < 0.85) {
-            srv = srvList[h - 3].t;
-            srvTheme = srvList[h - 3].c;
-          }
-
-          const allDeps = ["R1", "R2", "R3", "G1", "G2", "B1"];
-          const depCount = h < 3 ? 0 : (h - 3) + (p >= 0.85 ? 1 : 0);
-          const tl = [
-            (h > 3 || (h === 3 && p >= 0.32)) ? R("w₁ 1/3: R1") : null,
-            (h > 4 || (h === 4 && p >= 0.32)) ? R("w₁ 2/3: R2") : null,
-            (h > 5 || (h === 5 && p >= 0.32)) ? R("w₁ 3/3: R3") : null,
-            (h > 6 || (h === 6 && p >= 0.32)) ? G("w₂ 1/2: G1") : null,
-            (h > 7 || (h === 7 && p >= 0.32)) ? G("w₂ 2/2: G2") : null,
-            (h === 8 && p >= 0.32) ? B("w₃ 1/1: B1") : null
-          ];
-          renderSchedQueues([qR, qG, qB], srv, allDeps.slice(0, depCount), tl, srvTheme);
-        }
+      if (proto.topology === "tcp-cc") {
+        renderTcpCcChart();
       } else if (proto.topology === "4node") {
         if (proto.id === "tcp-handshake") {
           let cState = "CLOSED", sState = "LISTEN";
@@ -2883,34 +2151,18 @@
       el.brandSub.textContent = proto.subtitle;
       el.topologyTitle.textContent = proto.topoTitle;
       el.seqPanelTitle.textContent =
-        proto.topology === "4node" ? "4-Column Sequence Diagram"
+        proto.topology === "tcp-cc" ? "2-Column RTT Diagram"
+        : proto.topology === "4node" ? "4-Column Sequence Diagram"
         : proto.topology === "dns" ? "5-Column Sequence Diagram"
         : "6-Column Sequence Diagram";
-      const isStepUnit = proto.topology === "dns" || proto.topology === "router-3x3" || proto.topology === "router-sched";
-      el.capturePanelTitle.textContent = `Packet Capture Table (${hops.length} ${isStepUnit ? "Steps" : "Hops"})`;
+      const unitPlural = proto.topology === "tcp-cc" ? "RTTs" : proto.topology === "dns" ? "Steps" : "Hops";
+      el.capturePanelTitle.textContent = `Packet Capture Table (${hops.length} ${unitPlural})`;
 
-      el.topo4Node.style.display       = proto.topology === "4node"        ? "block" : "none";
-      el.topoDns.style.display         = proto.topology === "dns"          ? "block" : "none";
-      el.topoCache.style.display       = proto.topology === "cache"        ? "block" : "none";
-      el.topoRouter3x3.style.display   = proto.topology === "router-3x3"   ? "block" : "none";
-      el.topoRouterSched.style.display = proto.topology === "router-sched" ? "block" : "none";
-
-      if (proto.topology === "router-sched") {
-        const isPrio = proto.schedMode === "priority";
-        const isRR   = proto.schedMode === "rr";
-        el.rsCyclicArc.style.display = isPrio ? "none" : "block";
-        el.rsFormulaPill.textContent = isPrio
-          ? "Non-Preemptive Priority · Highest Non-Empty Queue First (FCFS Within Class)"
-          : isRR
-          ? "Round Robin (RR) · Cyclic Scan Sending 1 Complete Packet Per Class"
-          : "Weighted Fair Queueing (WFQ) · Min Bandwidth Share = wᵢ / Σwⱼ · (3 : 2 : 1)";
-        document.getElementById("rs-q-title-0").textContent  = isPrio ? "High Priority Queue (Red)" : "Class 1 Queue (Red)";
-        document.getElementById("rs-q-title-1").textContent  = isPrio ? "Low Priority Queue (Green)" : "Class 2 Queue (Green)";
-        document.getElementById("rs-q-title-2").textContent  = "Class 3 Queue (Blue)";
-        document.getElementById("rs-q-weight-0").textContent = isPrio ? "Priority: HIGH" : isRR ? "Turn: 1st" : "w₁ = 3 (50%)";
-        document.getElementById("rs-q-weight-1").textContent = isPrio ? "Priority: LOW"  : isRR ? "Turn: 2nd" : "w₂ = 2 (33%)";
-        document.getElementById("rs-q-weight-2").textContent = isPrio ? "Unused"         : isRR ? "Turn: 3rd" : "w₃ = 1 (17%)";
-      }
+      el.labControls.hidden      = proto.topology !== "tcp-cc";
+      el.topoTcpCc.style.display = proto.topology === "tcp-cc" ? "block" : "none";
+      el.topo4Node.style.display = proto.topology === "4node"  ? "block" : "none";
+      el.topoDns.style.display   = proto.topology === "dns"    ? "block" : "none";
+      el.topoCache.style.display = proto.topology === "cache"  ? "block" : "none";
 
       if (proto.topology === "4node") {
         const isUdp = proto.transportMode === "udp";
@@ -2938,12 +2190,10 @@
         TOPO_LINKS.cache[0].label = isExplicit ? "LAN / Local Proxy (:8080)" : "LAN / Intercepted (:80)";
       }
 
-      // Dim skipped nodes in Local Web Cache & Scheduler topologies
+      // Dim skipped nodes in Local Web Cache topology
       for (let i = 0; i < 6; i++) {
         const nCache = document.getElementById(`tc-node-${i}`);
         if (nCache) nCache.classList.toggle("dimmed", proto.topology === "cache" && proto.dimmedNodes.includes(i));
-        const nSched = document.getElementById(`rs-node-${i}`);
-        if (nSched) nSched.classList.toggle("dimmed", proto.topology === "router-sched" && proto.dimmedNodes.includes(i));
       }
 
       // Build Quick Phase Jump Pills
@@ -2969,9 +2219,9 @@
       const links = TOPO_LINKS[proto.topology];
       const linkObj = links[hop.linkIndex];
       const activePath = hop.dir === "fwd" ? linkObj.fwd : linkObj.rev;
-      const prefix = proto.topology === "4node" ? "t4" : proto.topology === "dns" ? "td" : proto.topology === "router-3x3" ? "r3" : proto.topology === "router-sched" ? "rs" : "tc";
-      const nodeCount = proto.topology === "4node" ? 4 : proto.topology === "dns" ? 5 : 6;
-      const unitLbl = (proto.topology === "dns" || proto.topology === "router-3x3" || proto.topology === "router-sched") ? "Step" : "Hop";
+      const prefix = proto.topology === "tcp-cc" ? "cc" : proto.topology === "4node" ? "t4" : proto.topology === "dns" ? "td" : "tc";
+      const nodeCount = proto.topology === "tcp-cc" ? 2 : proto.topology === "4node" ? 4 : proto.topology === "dns" ? 5 : 6;
+      const unitLbl = proto.topology === "tcp-cc" ? "RTT" : proto.topology === "dns" ? "Step" : "Hop";
 
       // 1. Highlight active link
       links.forEach((l, idx) => {
@@ -3063,7 +2313,12 @@
       const proto = getProto();
       const hops = proto.hops;
 
-      const cols = proto.topology === "4node"
+      const cols = proto.topology === "tcp-cc"
+        ? [
+            { label: "TCP Sender", x: 150, color: "#38bdf8" },
+            { label: "TCP Receiver", x: 434, color: "#34d399" }
+          ]
+        : proto.topology === "4node"
         ? [
             { label: "Client", x: 70, color: "#38bdf8" },
             { label: "Router (NAT)", x: 215, color: "#f59e0b" },
@@ -3078,24 +2333,6 @@
             { label: "TLD DNS", x: 408, color: "#a78bfa" },
             { label: "Auth DNS", x: 524, color: "#34d399" }
           ]
-        : proto.topology === "router-3x3"
-        ? [
-            { label: "In 1", x: 52, color: "#38bdf8" },
-            { label: "In 2", x: 148, color: "#60a5fa" },
-            { label: "In 3", x: 244, color: "#fb7185" },
-            { label: "Out 1 (R)", x: 340, color: "#f43f5e" },
-            { label: "Out 2/3", x: 436, color: "#34d399" },
-            { label: "Out Link", x: 532, color: "#fbbf24" }
-          ]
-        : proto.topology === "router-sched"
-        ? [
-            { label: "Arrivals", x: 52, color: "#38bdf8" },
-            { label: "Classify", x: 148, color: "#2dd4bf" },
-            { label: "Q1 (Red)", x: 244, color: "#f43f5e" },
-            { label: "Q2 (Grn)", x: 340, color: "#34d399" },
-            { label: "Q3 (Blu)", x: 436, color: "#38bdf8" },
-            { label: "Link R", x: 532, color: "#fbbf24" }
-          ]
         : [
             { label: "Client", x: 52, color: "#38bdf8" },
             { label: "Local Cache", x: 148, color: "#2dd4bf" },
@@ -3105,7 +2342,7 @@
             { label: "Origin", x: 532, color: "#fbbf24" }
           ];
 
-      const colW = proto.topology === "4node" ? 104 : proto.topology === "dns" ? 90 : 78;
+      const colW = proto.topology === "tcp-cc" ? 124 : proto.topology === "4node" ? 104 : proto.topology === "dns" ? 90 : 78;
       const rowH = 26;
       const svgH = Math.max(270, 52 + hops.length * rowH);
       el.seqSvg.setAttribute("viewBox", `0 0 584 ${svgH}`);
@@ -3220,9 +2457,58 @@
       return null;
     }
 
+    function evaluateLiveFrame(hop) {
+      const bytes = [...hop.bytes];
+      const flippedKeys = Object.keys(state.flippedBytes);
+      flippedKeys.forEach(k => {
+        const idx = parseInt(k, 10);
+        if (idx >= 0 && idx < bytes.length) bytes[idx] ^= state.flippedBytes[k];
+      });
+      const anyFlipped = flippedKeys.length > 0;
+
+      // Recompute IPv4 header checksum (bytes 14..33, stored at 24..25)
+      const ipHdr = bytes.slice(14, 34);
+      const ipStored = (ipHdr[10] << 8) | ipHdr[11];
+      ipHdr[10] = 0; ipHdr[11] = 0;
+      const ipRecalc = onesComplementChecksum(ipHdr);
+      const ipValid = ipStored === ipRecalc;
+
+      // Recompute L4 (UDP or TCP) RFC 1071 checksum using live wire bytes
+      const protoNum = bytes[23];
+      const l4Proto = protoNum === 17 ? "UDP" : "TCP";
+      const l4Slice = bytes.slice(34);
+      const pseudo = [...bytes.slice(26, 34), 0x00, protoNum, ...u16Bytes(l4Slice.length)];
+      const chkPos = protoNum === 17 ? 6 : 16;
+      const l4Stored = (l4Slice[chkPos] << 8) | l4Slice[chkPos + 1];
+      const l4Zero = [...l4Slice];
+      l4Zero[chkPos] = 0; l4Zero[chkPos + 1] = 0;
+      const l4Recalc = onesComplementChecksum([...pseudo, ...l4Zero]);
+      const l4Valid = l4Stored === l4Recalc;
+
+      return { bytes, anyFlipped, ipValid, ipStored, ipRecalc, l4Proto, l4Valid, l4Stored, l4Recalc };
+    }
+
     function renderInspector() {
       const hop = getHops()[state.selectedHopIndex];
-      el.inspectorFrameBadge.textContent = `Frame #${hop.id} · ${hop.hopLabel} · ${hop.badgeText} · ${hop.bytes.length} bytes`;
+      const live = evaluateLiveFrame(hop);
+      const allValid = live.ipValid && live.l4Valid;
+
+      el.inspectorFrameBadge.textContent = `Frame #${hop.id} · ${hop.hopLabel} · ${hop.badgeText} · ${live.bytes.length} bytes`;
+
+      // Live Bit-Flip Lab UI state
+      const hexPane = el.hexGrid.closest(".hex-pane");
+      if (hexPane) hexPane.classList.toggle("bitflip-armed", state.bitFlipMode);
+      el.btnBitflip.classList.toggle("active", state.bitFlipMode);
+      el.btnBitflipReset.hidden = !live.anyFlipped;
+
+      const showBadge = state.bitFlipMode || live.anyFlipped || !allValid;
+      el.checksumLiveBadge.hidden = !showBadge;
+      if (showBadge) {
+        el.checksumLiveBadge.className = `panel-badge ${allValid ? "badge-ok" : "badge-err"}`;
+        el.checksumLiveBadge.textContent = allValid
+          ? `✓ ${live.l4Proto} Checksum Valid`
+          : `✕ ${!live.ipValid ? "IPv4" : live.l4Proto} Checksum MISMATCH`;
+      }
 
       // Dynamic Layer Legend
       const layerColors = {
@@ -3232,9 +2518,9 @@
       };
       el.hexLegend.innerHTML = hop.layers.map(l => `
         <span><i class="legend-dot" style="background:${layerColors[l.id]};"></i>${l.id.toUpperCase()} (${l.range[0]}–${l.range[1]})</span>
-      `).join("");
+      `).join("") + (state.bitFlipMode ? `<span style="color:#fda4af;margin-left:auto;">Click any hex byte to flip LSB (Shift+Click for MSB)</span>` : "");
 
-      // 1. Decode Tree
+      // 1. Decode Tree (reflecting live checksum failures if bytes were flipped)
       el.decodePane.innerHTML = hop.layers.map(layer => {
         const isCollapsed = !!state.collapsedLayers[layer.id];
         return `
@@ -3244,17 +2530,34 @@
               <span class="layer-meta">bytes ${layer.range[0]}–${layer.range[1]}</span>
             </div>
             <div class="layer-fields">
-              ${layer.fields.map(f => `
-                <div class="field-row" data-layer="${layer.id}" data-start="${f.range[0]}" data-end="${f.range[1]}">
-                  <div class="field-left">
-                    <span class="field-name">${f.name}:</span>
-                    <span class="field-val">${f.value}</span>
-                    ${f.changed ? `<span class="changed-pill">Changed</span>` : ""}
-                    ${f.corrupted ? `<span class="corrupt-pill">Corrupted</span>` : ""}
+              ${layer.fields.map(f => {
+                let displayVal = f.value;
+                let isCorrupt = !!f.corrupted;
+                if (live.anyFlipped) {
+                  if (layer.id === "ip" && f.name === "Header Checksum" && !live.ipValid) {
+                    displayVal = `0x${toHex(live.ipStored, 4)} (INVALID! Recalc 0x${toHex(live.ipRecalc, 4)})`;
+                    isCorrupt = true;
+                  } else if ((layer.id === "udp" || layer.id === "tcp") && f.name === "Checksum" && !live.l4Valid) {
+                    displayVal = `0x${toHex(live.l4Stored, 4)} (INVALID! Recalc 0x${toHex(live.l4Recalc, 4)})`;
+                    isCorrupt = true;
+                  } else {
+                    for (let i = f.range[0]; i <= f.range[1]; i++) {
+                      if (state.flippedBytes[i]) { isCorrupt = true; break; }
+                    }
+                  }
+                }
+                return `
+                  <div class="field-row" data-layer="${layer.id}" data-start="${f.range[0]}" data-end="${f.range[1]}">
+                    <div class="field-left">
+                      <span class="field-name">${f.name}:</span>
+                      <span class="field-val">${displayVal}</span>
+                      ${f.changed ? `<span class="changed-pill">Changed</span>` : ""}
+                      ${isCorrupt ? `<span class="corrupt-pill">Corrupted</span>` : ""}
+                    </div>
+                    <span class="field-offset">${f.range[0] === f.range[1] ? `byte ${f.range[0]}` : `bytes ${f.range[0]}–${f.range[1]}`}</span>
                   </div>
-                  <span class="field-offset">${f.range[0] === f.range[1] ? `byte ${f.range[0]}` : `bytes ${f.range[0]}–${f.range[1]}`}</span>
-                </div>
-              `).join("")}
+                `;
+              }).join("")}
             </div>
           </div>
         `;
@@ -3262,19 +2565,20 @@
 
       // 2. 16-Byte Hex + ASCII Dump
       let hexHtml = "";
-      for (let rowStart = 0; rowStart < hop.bytes.length; rowStart += 16) {
+      for (let rowStart = 0; rowStart < live.bytes.length; rowStart += 16) {
         const addr = toHex(rowStart, 4);
         let bytesCells = "";
         let asciiCells = "";
         for (let col = 0; col < 16; col++) {
           const idx = rowStart + col;
-          if (idx < hop.bytes.length) {
-            const b = hop.bytes[idx];
+          if (idx < live.bytes.length) {
+            const b = live.bytes[idx];
             const layerId = getLayerForByte(hop, idx);
             const ch = (b >= 32 && b <= 126) ? String.fromCharCode(b) : ".";
             const safeCh = ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : ch === "&" ? "&amp;" : ch;
-            bytesCells += `<span class="hex-byte layer-${layerId}" data-byte="${idx}">${toHex(b, 2)}</span>`;
-            asciiCells += `<span class="ascii-char" data-byte="${idx}">${safeCh}</span>`;
+            const flipCls = state.flippedBytes[idx] ? " flipped" : "";
+            bytesCells += `<span class="hex-byte layer-${layerId}${flipCls}" data-byte="${idx}">${toHex(b, 2)}</span>`;
+            asciiCells += `<span class="ascii-char${flipCls}" data-byte="${idx}">${safeCh}</span>`;
           } else {
             bytesCells += `<span></span>`;
             asciiCells += `<span></span>`;
@@ -3302,8 +2606,26 @@
       });
 
       if (!activeRange) {
-        el.explainerTag.textContent = "INSPECTOR";
-        el.explainerText.innerHTML = "Hover or click any field in the decode tree or any byte in the hex dump to see its exact wire mapping and hop-by-hop changes.";
+        const live = evaluateLiveFrame(hop);
+        if (live.anyFlipped) {
+          const idxs = Object.keys(state.flippedBytes).map(Number).sort((a, b) => a - b);
+          const first = idxs[0];
+          const origBin = hop.bytes[first].toString(2).padStart(8, "0");
+          const curBin = live.bytes[first].toString(2).padStart(8, "0");
+          const chkMsg = !live.ipValid
+            ? `IPv4 Header Checksum FAILS (Header 0x${toHex(live.ipStored, 4)} ≠ Recalc 0x${toHex(live.ipRecalc, 4)}) → Router drops packet!`
+            : !live.l4Valid
+            ? `${live.l4Proto} Checksum FAILS (Header 0x${toHex(live.l4Stored, 4)} ≠ Recalc 0x${toHex(live.l4Recalc, 4)}) → Receiver silently discards!`
+            : `Ethernet L2 bytes aren't covered by IPv4/${live.l4Proto} checksum (handled by L2 FCS). Try flipping bytes ≥ 14!`;
+          el.explainerTag.textContent = `BIT-FLIP · ${idxs.length} byte${idxs.length > 1 ? "s" : ""}`;
+          el.explainerText.innerHTML = `<strong>Byte ${first}: ${origBin} (0x${toHex(hop.bytes[first], 2)}) → ${curBin} (0x${toHex(live.bytes[first], 2)}):</strong> ${chkMsg}`;
+        } else if (state.bitFlipMode) {
+          el.explainerTag.textContent = "BIT-FLIP LAB";
+          el.explainerText.innerHTML = "<strong>Armed!</strong> Click any hex byte (bytes 14+) to flip a bit in transit and watch RFC 1071 checksum verification react live.";
+        } else {
+          el.explainerTag.textContent = "INSPECTOR";
+          el.explainerText.innerHTML = "Hover or click any field in the decode tree or any byte in the hex dump to see its exact wire mapping — or enable <strong>⚡ Bit-Flip Lab</strong> to test checksums.";
+        }
         return;
       }
 
@@ -3348,6 +2670,7 @@
       state.selectedHopIndex = 0;
       state.lockedRange = null;
       state.hoveredRange = null;
+      state.flippedBytes = {};
       state.collapsedLayers = {};
       el.protocolSelect.blur();
       renderProtocolChrome();
@@ -3366,6 +2689,7 @@
       state.progress = progressVal;
       state.selectedHopIndex = hopIdx;
       state.lockedRange = null;
+      state.flippedBytes = {};
       renderSimulationViews();
       renderInspector();
       autoScrollActiveItems();
@@ -3389,6 +2713,7 @@
       else if (state.hopIndex > 0) { state.hopIndex--; state.progress = 0; }
       state.selectedHopIndex = state.hopIndex;
       state.lockedRange = null;
+      state.flippedBytes = {};
       renderSimulationViews();
       renderInspector();
       autoScrollActiveItems();
@@ -3401,6 +2726,7 @@
       else state.progress = 1;
       state.selectedHopIndex = state.hopIndex;
       state.lockedRange = null;
+      state.flippedBytes = {};
       renderSimulationViews();
       renderInspector();
       autoScrollActiveItems();
@@ -3413,6 +2739,7 @@
       state.selectedHopIndex = 0;
       state.lockedRange = null;
       state.hoveredRange = null;
+      state.flippedBytes = {};
       renderSimulationViews();
       renderInspector();
       el.seqWrap.scrollTop = 0;
@@ -3458,6 +2785,7 @@
       if (hopChanged) {
         state.selectedHopIndex = newHop;
         state.lockedRange = null;
+        state.flippedBytes = {};
         renderInspector();
         autoScrollActiveItems();
       }
@@ -3528,7 +2856,18 @@
     el.hexGrid.addEventListener("click", e => {
       const cell = e.target.closest("[data-byte]");
       if (!cell) return;
-      const match = findFieldByByte(getHops()[state.selectedHopIndex], parseInt(cell.dataset.byte, 10));
+      const byteIdx = parseInt(cell.dataset.byte, 10);
+      if (state.bitFlipMode) {
+        const mask = e.shiftKey ? 0x80 : 0x01;
+        const nextMask = (state.flippedBytes[byteIdx] || 0) ^ mask;
+        if (nextMask === 0) delete state.flippedBytes[byteIdx];
+        else state.flippedBytes[byteIdx] = nextMask;
+        state.lockedRange = null;
+        state.hoveredRange = null;
+        renderInspector();
+        return;
+      }
+      const match = findFieldByByte(getHops()[state.selectedHopIndex], byteIdx);
       if (match) {
         state.lockedRange = match.field.range;
         applyByteHighlight(true);
@@ -3551,6 +2890,7 @@
             state.progress = 0;
             state.selectedHopIndex = state.hopIndex;
             state.lockedRange = null;
+            state.flippedBytes = {};
             renderInspector();
             autoScrollActiveItems();
           } else {
@@ -3586,8 +2926,6 @@
 
     // Order matters: cache groups mention "DNS" too, so match them first.
     const GROUP_META = [
-      { match: /Data Plane/i,    short: "Router Data Plane",       tag: "L3", tone: "amber" },
-      { match: /Control Plane/i, short: "Routing (Control Plane)", tag: "L3", tone: "slate" },
       { match: /Transport/i,     short: "Transport · TCP & UDP",   tag: "L4", tone: "emerald" },
       { match: /Transparent/i,   short: "Web Cache · Transparent", tag: "L7", tone: "teal" },
       { match: /Explicit/i,      short: "Web Cache · Explicit",    tag: "L7", tone: "teal" },
@@ -3649,11 +2987,11 @@
           t.textContent = item.title;
           const meta = document.createElement("span");
           meta.className = "nav-item-meta";
-          if (item.disabled) {
-            const soon = document.createElement("span");
-            soon.className = "soon-badge";
-            soon.textContent = "Soon";
-            meta.append(soon, document.createTextNode(item.meta.replace(/\s*—\s*Coming Next/i, "")));
+          if (/Interactive/i.test(item.meta)) {
+            const badge = document.createElement("span");
+            badge.className = "lab-badge";
+            badge.textContent = "Lab";
+            meta.append(badge, document.createTextNode(item.meta.replace(/Interactive\s*·?\s*/i, "")));
           } else {
             meta.textContent = item.meta;
           }
@@ -3752,9 +3090,105 @@
       else (stage.requestFullscreen || stage.webkitRequestFullscreen)?.call(stage);
     }
 
+
+    function rebuildTcpCongestion() {
+      PROTOCOLS["tcp-congestion"] = buildTcpCongestionProtocol(ccConfig);
+      if (state.protocolId !== "tcp-congestion") return;
+      const hops = getHops();
+      state.hopIndex = Math.min(state.hopIndex, hops.length - 1);
+      state.selectedHopIndex = state.hopIndex;
+      state.lockedRange = null;
+      state.flippedBytes = {};
+      lastCaptureKey = null;
+      renderProtocolChrome();
+      renderSimulationViews();
+      renderInspector();
+    }
+
+    function syncCcControlInputs() {
+      el.ccAlgoReno.classList.toggle("active", ccConfig.algo === "reno");
+      el.ccAlgoTahoe.classList.toggle("active", ccConfig.algo === "tahoe");
+      el.ccSsthreshSlider.value = String(ccConfig.initSsthresh);
+      el.ccSsthreshVal.textContent = `${ccConfig.initSsthresh} MSS`;
+      el.ccDupSelect.value = String(ccConfig.dupRound);
+      el.ccRtoSelect.value = String(ccConfig.rtoRound);
+    }
+
+    function initInteractiveLabs() {
+      syncCcControlInputs();
+
+      [el.ccAlgoReno, el.ccAlgoTahoe].forEach(btn => {
+        btn.addEventListener("click", () => {
+          ccConfig.algo = btn.dataset.ccAlgo;
+          syncCcControlInputs();
+          rebuildTcpCongestion();
+        });
+      });
+
+      el.ccSsthreshSlider.addEventListener("input", () => {
+        ccConfig.initSsthresh = parseInt(el.ccSsthreshSlider.value, 10);
+        el.ccSsthreshVal.textContent = `${ccConfig.initSsthresh} MSS`;
+        rebuildTcpCongestion();
+      });
+
+      el.ccDupSelect.addEventListener("change", () => {
+        ccConfig.dupRound = parseInt(el.ccDupSelect.value, 10);
+        if (ccConfig.dupRound > 0 && ccConfig.dupRound === ccConfig.rtoRound) {
+          ccConfig.rtoRound = 0;
+          el.ccRtoSelect.value = "0";
+        }
+        rebuildTcpCongestion();
+      });
+
+      el.ccRtoSelect.addEventListener("change", () => {
+        ccConfig.rtoRound = parseInt(el.ccRtoSelect.value, 10);
+        if (ccConfig.rtoRound > 0 && ccConfig.rtoRound === ccConfig.dupRound) {
+          ccConfig.dupRound = 0;
+          el.ccDupSelect.value = "0";
+        }
+        rebuildTcpCongestion();
+      });
+
+      el.labControls.addEventListener("click", e => {
+        const presetBtn = e.target.closest("[data-cc-preset]");
+        if (!presetBtn) return;
+        const p = presetBtn.dataset.ccPreset;
+        if (p === "reno") Object.assign(ccConfig, { algo: "reno", initSsthresh: 8, dupRound: 8, rtoRound: 12 });
+        else if (p === "tahoe") Object.assign(ccConfig, { algo: "tahoe", initSsthresh: 8, dupRound: 7, rtoRound: 0 });
+        else if (p === "clean") Object.assign(ccConfig, { algo: "reno", initSsthresh: 8, dupRound: 0, rtoRound: 0 });
+        syncCcControlInputs();
+        state.hopIndex = 0;
+        state.progress = 0;
+        rebuildTcpCongestion();
+      });
+
+      // Click any round dot on the cwnd chart to jump directly to that RTT
+      el.ccRoundDots.addEventListener("click", e => {
+        const dot = e.target.closest("[data-cc-round]");
+        if (dot) selectHopAndPause(parseInt(dot.dataset.ccRound, 10), 1);
+      });
+
+      // Live Hex Bit-Flip Checksum Lab toggle & reset
+      el.btnBitflip.addEventListener("click", () => {
+        state.bitFlipMode = !state.bitFlipMode;
+        if (!state.bitFlipMode) state.flippedBytes = {};
+        state.lockedRange = null;
+        state.hoveredRange = null;
+        renderInspector();
+      });
+
+      el.btnBitflipReset.addEventListener("click", () => {
+        state.flippedBytes = {};
+        state.lockedRange = null;
+        state.hoveredRange = null;
+        renderInspector();
+      });
+    }
+
     function initUX() {
       buildScenarioIndex();
       buildSidebar();
+      initInteractiveLabs();
 
       ux.search = document.getElementById("scenario-search");
       ux.search.addEventListener("input", e => filterSidebar(e.target.value));

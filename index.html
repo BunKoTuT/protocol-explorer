@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Interactive, byte-accurate visualizations of router data plane, TCP, UDP, DNS and web caching." />
+  <meta name="description" content="Interactive, byte-accurate visualizations &amp; labs for TCP Congestion Control, TCP/UDP, DNS and web caching." />
   <title>Protocol Explorer · Interactive Networking Visualizer</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23c084fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Ccircle cx='9' cy='16' r='3' fill='%23fff'/%3E%3Ccircle cx='23' cy='9' r='3' fill='%23fff'/%3E%3Ccircle cx='23' cy='23' r='3' fill='%23fff'/%3E%3Cpath d='M9 16L23 9M9 16L23 23' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css?v=2" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
 </head>
 <body>
   <div class="layout">
@@ -44,29 +44,19 @@
       <header class="toolbar">
         <div class="scenario-head">
           <div class="scenario-line">
-            <span id="scenario-layer" class="layer-chip tone-amber">L3</span>
+            <span id="scenario-layer" class="layer-chip tone-emerald">L4</span>
             <h1 id="scenario-title">Loading…</h1>
           </div>
           <div id="brand-sub" class="brand-sub"></div>
           <div class="mobile-picker">
             <select id="protocol-select" class="protocol-select" aria-label="Select scenario">
-            <optgroup label="Network Layer (L3) — Data Plane: Router Architecture">
-              <option value="router-input" selected>1. Input Port Queuing: LPM &amp; HOL Blocking (3×3 · 6 Steps)</option>
-              <option value="router-switching">2. Switching Fabric: Memory, Bus &amp; Crossbar (3×3 · 6 Steps)</option>
-              <option value="router-output">3. Output Port Queuing &amp; Buffer Mgmt: ECN &amp; Tail Drop (3×3 · 9 Steps)</option>
-              <option value="router-sched-priority">4. Scheduling (1): Priority — Non-Preemptive 1,3,2,4,5 (10 Steps)</option>
-              <option value="router-sched-rr">5. Scheduling (2): Round Robin (RR) Cyclic Service (9 Steps)</option>
-              <option value="router-sched-wfq">6. Scheduling (3): Weighted Fair Queueing (WFQ) w₁:w₂:w₃ (9 Steps)</option>
-            </optgroup>
-            <optgroup label="Network Layer (L3) — Control Plane">
-              <option value="control-plane-soon" disabled>Routing Algorithms (Link-State / Distance-Vector / BGP — Coming Next)</option>
-            </optgroup>
             <optgroup label="Transport Layer (L4)">
+              <option value="tcp-congestion" selected>TCP Congestion Control Lab: Tahoe vs Reno (Interactive · 14 RTTs)</option>
               <option value="tcp-handshake">TCP 3-Way Handshake (4 Nodes · 9 Hops)</option>
               <option value="tcp-retransmit">TCP Reliable Delivery: Packet Loss &amp; Retransmission (4 Nodes · 15 Hops)</option>
               <option value="udp-exchange">UDP Datagram Exchange: Connectionless (4 Nodes · 6 Hops)</option>
               <option value="udp-loss">UDP Best-Effort Stream: Packet Loss &amp; No Retransmit (4 Nodes · 9 Hops)</option>
-              <option value="udp-corrupt">UDP Checksum Error: Bit-Flip &amp; Silent Discard (4 Nodes · 6 Hops)</option>
+              <option value="udp-corrupt">UDP Checksum Error: Bit-Flip &amp; Silent Discard (Interactive · 6 Hops)</option>
             </optgroup>
             <optgroup label="Application Layer (L7) — DNS Name Resolution">
               <option value="dns-iterated">DNS Name Resolution: (1) Iterated Query (8 Steps)</option>
@@ -116,6 +106,60 @@
             <button id="btn-fullscreen" class="icon-btn sm" type="button" title="Fullscreen stage (F)" aria-label="Fullscreen">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
             </button>
+          </div>
+        </div>
+
+        <div id="lab-controls" class="lab-controls" hidden>
+          <div class="lab-group">
+            <span class="lab-label">Algorithm</span>
+            <div class="seg" role="group" aria-label="TCP congestion control algorithm">
+              <button id="cc-algo-reno" class="lab-seg-btn active" type="button" data-cc-algo="reno">TCP Reno</button>
+              <button id="cc-algo-tahoe" class="lab-seg-btn" type="button" data-cc-algo="tahoe">TCP Tahoe</button>
+            </div>
+          </div>
+
+          <label class="lab-group">
+            <span class="lab-label">Init ssthresh</span>
+            <input id="cc-ssthresh-slider" class="lab-range" type="range" min="4" max="16" step="1" value="8" />
+            <span id="cc-ssthresh-val" class="lab-val">8 MSS</span>
+          </label>
+
+          <label class="lab-group">
+            <span class="lab-label">3 Dup ACKs</span>
+            <select id="cc-dup-select" class="lab-select" aria-label="Round for 3 duplicate ACKs">
+              <option value="0">None</option>
+              <option value="4">RTT 4</option>
+              <option value="5">RTT 5</option>
+              <option value="6">RTT 6</option>
+              <option value="7">RTT 7</option>
+              <option value="8" selected>RTT 8</option>
+              <option value="9">RTT 9</option>
+              <option value="10">RTT 10</option>
+              <option value="11">RTT 11</option>
+              <option value="12">RTT 12</option>
+            </select>
+          </label>
+
+          <label class="lab-group">
+            <span class="lab-label">Timeout (RTO)</span>
+            <select id="cc-rto-select" class="lab-select" aria-label="Round for RTO timeout">
+              <option value="0">None</option>
+              <option value="5">RTT 5</option>
+              <option value="6">RTT 6</option>
+              <option value="7">RTT 7</option>
+              <option value="8">RTT 8</option>
+              <option value="9">RTT 9</option>
+              <option value="10">RTT 10</option>
+              <option value="11">RTT 11</option>
+              <option value="12" selected>RTT 12</option>
+              <option value="13">RTT 13</option>
+            </select>
+          </label>
+
+          <div class="lab-presets">
+            <button class="lab-chip" type="button" data-cc-preset="reno">Classic Reno</button>
+            <button class="lab-chip" type="button" data-cc-preset="tahoe">Tahoe Drop</button>
+            <button class="lab-chip" type="button" data-cc-preset="clean">No Loss</button>
           </div>
         </div>
 
@@ -408,249 +452,64 @@
           </g>
 
           <!-- =============================================================
-               TOPOLOGY D: 3x3 ROUTER SWITCH FABRIC (INPUT / FABRIC / OUTPUT)
+               TOPOLOGY D: INTERACTIVE TCP CONGESTION CONTROL LAB (TAHOE / RENO)
                ============================================================= -->
-          <g id="topo-router-3x3" style="display:none;">
-            <!-- Outer Router Hardware Chassis Boundary -->
-            <rect x="12" y="8" width="1096" height="264" rx="12" fill="rgba(56, 189, 248, 0.03)" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="7 5" opacity="0.72" />
-            <text id="r3-header-lbl" x="26" y="26" fill="#38bdf8" font-size="10" font-weight="700" font-family="monospace">ROUTER DATA PLANE · 3×3 SWITCH FABRIC · INPUT &amp; OUTPUT PORT QUEUING</text>
-            <rect x="748" y="12" width="346" height="20" rx="5" fill="rgba(16, 23, 38, 0.92)" stroke="#334155" stroke-width="1" />
-            <text id="r3-time-pill" x="921" y="25" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-weight="700" font-family="monospace">Time Slot: t · Fabric Speed: 1 × R_line</text>
+          <g id="topo-tcp-cc" style="display:none;">
+            <!-- Left Panel: Live cwnd vs Transmission Round (RTT) Sawtooth Chart -->
+            <rect x="14" y="10" width="746" height="260" rx="12" fill="rgba(10, 16, 30, 0.82)" stroke="#24314a" stroke-width="1.2" />
+            <text x="30" y="30" fill="#e2e8f0" font-size="11" font-weight="700" font-family="monospace">CONGESTION WINDOW (cwnd) vs. TRANSMISSION ROUND (RTT)</text>
+            <text id="cc-chart-legend" x="744" y="30" text-anchor="end" fill="#94a3b8" font-size="9.5" font-family="monospace">
+              ■ Slow Start  ■ Cong. Avoid  ■ Fast Recov  -- ssthresh
+            </text>
+            <g id="cc-chart-grid"></g>
+            <path id="cc-ssthresh-path" d="" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="6 4" opacity="0.88" />
+            <g id="cc-cwnd-segments"></g>
+            <g id="cc-loss-markers"></g>
+            <g id="cc-round-dots"></g>
 
-            <!-- Central 3x3 Switch Fabric Box -->
-            <rect x="345" y="42" width="215" height="214" rx="10" fill="#0d1526" stroke="#fbbf24" stroke-width="1.6" />
-            <!-- Subtle Crossbar Matrix Lines -->
-            <line x1="365" y1="74"  x2="540" y2="74"  stroke="#1e293b" stroke-width="1.2" />
-            <line x1="365" y1="148" x2="540" y2="148" stroke="#1e293b" stroke-width="1.2" />
-            <line x1="365" y1="222" x2="540" y2="222" stroke="#1e293b" stroke-width="1.2" />
-            <line x1="408" y1="54"  x2="408" y2="244" stroke="#1e293b" stroke-width="1.2" />
-            <line x1="452" y1="54"  x2="452" y2="244" stroke="#1e293b" stroke-width="1.2" />
-            <line x1="496" y1="54"  x2="496" y2="244" stroke="#1e293b" stroke-width="1.2" />
-            <text x="452" y="138" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700" opacity="0.28">SWITCH</text>
-            <text x="452" y="155" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700" opacity="0.28">FABRIC</text>
-            <text id="r3-fabric-badge" x="452" y="248" text-anchor="middle" fill="#fbbf24" font-size="9.2" font-weight="700" font-family="monospace">Crossbar Matrix</text>
+            <!-- Right Panel: Live Flight Pipe + Telemetry Cards -->
+            <rect x="774" y="10" width="332" height="260" rx="12" fill="rgba(10, 16, 30, 0.82)" stroke="#24314a" stroke-width="1.2" />
+            <text x="790" y="30" fill="#94a3b8" font-size="10" font-weight="700" font-family="monospace">LIVE PIPE &amp; TELEMETRY</text>
+            <text id="cc-algo-badge" x="1090" y="30" text-anchor="end" fill="#38bdf8" font-size="10" font-weight="700" font-family="monospace">TCP RENO</text>
 
-            <!-- 3x3 Fabric Links -->
-            <!-- 0: In 1 -> Out 1 (Red straight top) -->
-            <path id="r3-link-0-fwd" class="link-path" d="M 206 74 L 686 74" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="r3-link-0-rev" class="link-path" d="M 686 74 L 206 74" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <!-- 1: In 1 -> Out 2 (Blue diag top->mid) -->
-            <path id="r3-link-1-fwd" class="link-path" d="M 206 74 L 442 74 L 548 148 L 686 148" fill="none" stroke="#334155" stroke-width="2.2" stroke-dasharray="5 5" opacity="0.7" />
-            <path id="r3-link-1-rev" class="link-path" d="M 686 148 L 548 148 L 442 74 L 206 74" fill="none" stroke="#334155" stroke-width="2.2" stroke-dasharray="5 5" opacity="0.7" />
-            <!-- 2: In 1 -> Out 3 (Green diag top->bot) -->
-            <path id="r3-link-2-fwd" class="link-path" d="M 206 74 L 430 74 L 548 222 L 686 222" fill="none" stroke="#334155" stroke-width="2.2" stroke-dasharray="5 5" opacity="0.65" />
-            <path id="r3-link-2-rev" class="link-path" d="M 686 222 L 548 222 L 430 74 L 206 74" fill="none" stroke="#334155" stroke-width="2.2" stroke-dasharray="5 5" opacity="0.65" />
-            <!-- 3: In 2 -> Out 2 (Blue straight mid) -->
-            <path id="r3-link-3-fwd" class="link-path" d="M 206 148 L 686 148" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="r3-link-3-rev" class="link-path" d="M 686 148 L 206 148" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <!-- 4: In 3 -> Out 1 (Red diag bot->top — Contention Path!) -->
-            <path id="r3-link-4-fwd" class="link-path" d="M 206 222 L 430 222 L 548 74 L 686 74" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="r3-link-4-rev" class="link-path" d="M 686 74 L 548 74 L 430 222 L 206 222" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <!-- 5: In 3 -> Out 3 (Green straight bot) -->
-            <path id="r3-link-5-fwd" class="link-path" d="M 206 222 L 686 222" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="r3-link-5-rev" class="link-path" d="M 686 222 L 206 222" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <!-- 6, 7, 8: Output Buffers -> Outgoing Links -->
-            <path id="r3-link-6-fwd" class="link-path" d="M 880 74 L 1078 74" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
-            <path id="r3-link-6-rev" class="link-path" d="M 1078 74 L 880 74" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
-            <path id="r3-link-7-fwd" class="link-path" d="M 880 148 L 1078 148" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
-            <path id="r3-link-7-rev" class="link-path" d="M 1078 148 L 880 148" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
-            <path id="r3-link-8-fwd" class="link-path" d="M 880 222 L 1078 222" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
-            <path id="r3-link-8-rev" class="link-path" d="M 1078 222 L 880 222" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
+            <!-- Mini Client <-> Server Animated Pipe -->
+            <path id="cc-link-0-fwd" class="link-path" d="M 852 76 Q 940 46 1028 76" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="5 4" />
+            <path id="cc-link-0-rev" class="link-path" d="M 1028 84 Q 940 114 852 84" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="5 4" />
 
-            <!-- INPUT PORT 1 (y=74) with 3-slot Queue Tray (Rightmost = Front of Queue) -->
-            <g id="r3-node-0" class="topo-node">
-              <text x="24" y="51" fill="#f1f5f9" font-size="10" font-weight="700">Input Port 1 (LPM)</text>
-              <text id="r3-in-lbl-0" x="205" y="51" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Queue: [R, B]</text>
-              <rect id="r3-ring-0" class="node-glow" x="24" y="58" width="182" height="32" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8" />
-              <rect id="r3-inq-0-2" x="30"  y="63" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-int-0-2" x="56"  y="77" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="r3-inq-0-1" x="88"  y="63" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-int-0-1" x="114" y="77" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="r3-inq-0-0" x="146" y="63" width="54" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-int-0-0" x="173" y="77" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+            <g class="topo-node" transform="translate(824, 80)">
+              <circle id="cc-ring-0" class="node-glow" r="24" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
+              <rect x="-10" y="-8" width="20" height="13" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.6" />
+              <line x1="-13" y1="8" x2="13" y2="8" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" />
+              <text y="36" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="700" font-family="monospace">Sender</text>
             </g>
 
-            <!-- INPUT PORT 2 (y=148) -->
-            <g id="r3-node-1" class="topo-node">
-              <text x="24" y="125" fill="#f1f5f9" font-size="10" font-weight="700">Input Port 2 (LPM)</text>
-              <text id="r3-in-lbl-1" x="205" y="125" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Queue: [B]</text>
-              <rect id="r3-ring-1" class="node-glow" x="24" y="132" width="182" height="32" rx="6" fill="#0f172a" stroke="#60a5fa" stroke-width="1.8" />
-              <rect id="r3-inq-1-2" x="30"  y="137" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-int-1-2" x="56"  y="151" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="r3-inq-1-1" x="88"  y="137" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-int-1-1" x="114" y="151" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="r3-inq-1-0" x="146" y="137" width="54" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-int-1-0" x="173" y="151" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+            <g class="topo-node" transform="translate(1056, 80)">
+              <circle id="cc-ring-1" class="node-glow" r="24" fill="#0f172a" stroke="#34d399" stroke-width="2" />
+              <rect x="-10" y="-10" width="20" height="6" rx="1.5" fill="none" stroke="#e2e8f0" stroke-width="1.5" />
+              <rect x="-10" y="-1" width="20" height="6" rx="1.5" fill="none" stroke="#e2e8f0" stroke-width="1.5" />
+              <rect x="-10" y="8" width="20" height="4" rx="1.2" fill="none" stroke="#34d399" stroke-width="1.5" />
+              <text y="36" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="700" font-family="monospace">Receiver</text>
             </g>
 
-            <!-- INPUT PORT 3 (y=222) -->
-            <g id="r3-node-2" class="topo-node">
-              <text x="24" y="199" fill="#f1f5f9" font-size="10" font-weight="700">Input Port 3 (LPM)</text>
-              <text id="r3-in-lbl-2" x="205" y="199" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Queue: [R, G]</text>
-              <rect id="r3-ring-2" class="node-glow" x="24" y="206" width="182" height="32" rx="6" fill="#0f172a" stroke="#fb7185" stroke-width="1.8" />
-              <rect id="r3-inq-2-2" x="30"  y="211" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-int-2-2" x="56"  y="225" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="r3-inq-2-1" x="88"  y="211" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-int-2-1" x="114" y="225" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="r3-inq-2-0" x="146" y="211" width="54" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-int-2-0" x="173" y="225" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <text id="r3-hol-note" x="115" y="253" text-anchor="middle" fill="#fb7185" font-size="9.2" font-weight="700" font-family="monospace"></text>
-            </g>
+            <!-- Telemetry 2x2 Grid -->
+            <g transform="translate(790, 134)">
+              <rect x="0" y="0" width="144" height="54" rx="8" fill="#0d1526" stroke="#24314a" stroke-width="1" />
+              <text x="10" y="17" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">CWND</text>
+              <text id="cc-stat-cwnd" x="10" y="38" fill="#38bdf8" font-size="16" font-weight="800" font-family="monospace">1 MSS</text>
+              <text id="cc-stat-bytes" x="134" y="38" text-anchor="end" fill="#64748b" font-size="9" font-family="monospace">1,460 B</text>
 
-            <!-- OUTPUT PORT 1 (RED · y=74) with 3-slot Buffer Tray (Rightmost = Head of Queue) -->
-            <g id="r3-node-3" class="topo-node">
-              <text x="688" y="51" fill="#fb7185" font-size="10" font-weight="700">Output Port 1 (Red)</text>
-              <text id="r3-out-lbl-0" x="878" y="51" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Buffer: 0/3</text>
-              <rect id="r3-ring-3" class="node-glow" x="686" y="58" width="194" height="32" rx="6" fill="#0f172a" stroke="#f43f5e" stroke-width="2" />
-              <rect id="r3-outq-0-2" x="692" y="63" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-outt-0-2" x="721" y="77" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
-              <rect id="r3-outq-0-1" x="754" y="63" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-outt-0-1" x="783" y="77" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
-              <rect id="r3-outq-0-0" x="816" y="63" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-outt-0-0" x="845" y="77" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
-              <text id="r3-tx-lbl-0" x="980" y="66" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="monospace">Link 1 (R)</text>
-            </g>
+              <rect x="156" y="0" width="144" height="54" rx="8" fill="#0d1526" stroke="#24314a" stroke-width="1" />
+              <text x="166" y="17" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">SSTHRESH</text>
+              <text id="cc-stat-ssthresh" x="166" y="38" fill="#fbbf24" font-size="16" font-weight="800" font-family="monospace">8 MSS</text>
 
-            <!-- OUTPUT PORT 2 (BLUE · y=148) -->
-            <g id="r3-node-4" class="topo-node">
-              <text x="688" y="125" fill="#38bdf8" font-size="10" font-weight="700">Output Port 2 (Blue)</text>
-              <text id="r3-out-lbl-1" x="878" y="125" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Buffer: 0/3</text>
-              <rect id="r3-ring-4" class="node-glow" x="686" y="132" width="194" height="32" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
-              <rect id="r3-outq-1-2" x="692" y="137" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-outt-1-2" x="721" y="151" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
-              <rect id="r3-outq-1-1" x="754" y="137" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-outt-1-1" x="783" y="151" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
-              <rect id="r3-outq-1-0" x="816" y="137" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-outt-1-0" x="845" y="151" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
-              <text id="r3-tx-lbl-1" x="980" y="140" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="monospace">Link 2 (R)</text>
-            </g>
-
-            <!-- OUTPUT PORT 3 (GREEN · y=222) -->
-            <g id="r3-node-5" class="topo-node">
-              <text x="688" y="199" fill="#34d399" font-size="10" font-weight="700">Output Port 3 (Green)</text>
-              <text id="r3-out-lbl-2" x="878" y="199" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Buffer: 0/3</text>
-              <rect id="r3-ring-5" class="node-glow" x="686" y="206" width="194" height="32" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="2" />
-              <rect id="r3-outq-2-2" x="692" y="211" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-outt-2-2" x="721" y="225" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
-              <rect id="r3-outq-2-1" x="754" y="211" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-outt-2-1" x="783" y="225" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
-              <rect id="r3-outq-2-0" x="816" y="211" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="r3-outt-2-0" x="845" y="225" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
-              <text id="r3-tx-lbl-2" x="980" y="214" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="monospace">Link 3 (R)</text>
+              <rect x="0" y="64" width="300" height="56" rx="8" fill="#0d1526" stroke="#24314a" stroke-width="1" />
+              <text x="10" y="81" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">PHASE &amp; UPDATE RULE</text>
+              <text id="cc-stat-state" x="10" y="100" fill="#38bdf8" font-size="12" font-weight="800" font-family="monospace">SLOW START</text>
+              <text id="cc-stat-rule" x="10" y="114" fill="#94a3b8" font-size="9.5" font-family="monospace">cwnd doubles each RTT (+1 per ACK)</text>
             </g>
           </g>
 
-          <!-- =============================================================
-               TOPOLOGY E: OUTPUT PORT PACKET SCHEDULING (PRIORITY / RR / WFQ)
-               ============================================================= -->
-          <g id="topo-router-sched" style="display:none;">
-            <rect x="12" y="8" width="1096" height="264" rx="12" fill="rgba(45, 212, 191, 0.03)" stroke="#2dd4bf" stroke-width="1.4" stroke-dasharray="7 5" opacity="0.72" />
-            <text id="rs-header-lbl" x="26" y="25" fill="#2dd4bf" font-size="10" font-weight="700" font-family="monospace">OUTPUT PORT SCHEDULING · CLASSIFIER → CLASS QUEUES → LINK SERVER (R)</text>
-            <rect x="690" y="12" width="404" height="20" rx="5" fill="rgba(16, 23, 38, 0.92)" stroke="#334155" stroke-width="1" />
-            <text id="rs-formula-pill" x="892" y="25" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-weight="700" font-family="monospace">Non-Preemptive Priority · FCFS Within Class</text>
-
-            <!-- Links -->
-            <!-- 0,1,2: Arrivals -> Classifier -> Q1 / Q2 / Q3 -->
-            <path id="rs-link-0-fwd" class="link-path" d="M 38 118 L 160 118 L 326 56" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-0-rev" class="link-path" d="M 326 56 L 160 118 L 38 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-1-fwd" class="link-path" d="M 38 118 L 326 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-1-rev" class="link-path" d="M 326 118 L 38 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-2-fwd" class="link-path" d="M 38 118 L 160 118 L 326 180" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-2-rev" class="link-path" d="M 326 180 L 160 118 L 38 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-
-            <!-- 3,4,5: Q1 / Q2 / Q3 -> Link R -> Departures -->
-            <path id="rs-link-3-fwd" class="link-path" d="M 576 56 L 748 118 L 970 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-3-rev" class="link-path" d="M 970 118 L 748 118 L 576 56" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-4-fwd" class="link-path" d="M 576 118 L 970 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-4-rev" class="link-path" d="M 970 118 L 576 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-5-fwd" class="link-path" d="M 576 180 L 748 118 L 970 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-5-rev" class="link-path" d="M 970 118 L 748 118 L 576 180" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-
-            <!-- 6: Q2 -> Link R (enters service without departing yet, for non-preemptive demo) -->
-            <path id="rs-link-6-fwd" class="link-path" d="M 576 118 L 748 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-6-rev" class="link-path" d="M 748 118 L 576 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <!-- 7: Link R -> Departures (finishes service) -->
-            <path id="rs-link-7-fwd" class="link-path" d="M 748 118 L 970 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <path id="rs-link-7-rev" class="link-path" d="M 970 118 L 748 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
-            <!-- 8: Arrivals -> Classifier -> through empty Q1 -> straight into Link R -->
-            <path id="rs-link-8-fwd" class="link-path" d="M 38 118 L 160 118 L 326 56 L 576 56 L 748 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" opacity="0.45" />
-            <path id="rs-link-8-rev" class="link-path" d="M 748 118 L 576 56 L 326 56 L 160 118 L 38 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" opacity="0.45" />
-
-            <!-- Classifier Triangle (Node 0) -->
-            <g id="rs-node-0" class="topo-node">
-              <text x="58" y="102" text-anchor="middle" fill="#94a3b8" font-size="9.4" font-family="monospace">Arrivals</text>
-              <polygon id="rs-ring-0" class="node-glow" points="118,74 118,162 204,118" fill="#0f172a" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" />
-              <text x="150" y="121" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="monospace">CLASSIFY</text>
-            </g>
-
-            <!-- Q1 (RED · High Priority / Class 1 · y=56) -->
-            <g id="rs-node-1" class="topo-node">
-              <text id="rs-q-title-0" x="328" y="38" fill="#fb7185" font-size="10" font-weight="700">High Priority Queue (Red · Class 1)</text>
-              <text id="rs-q-weight-0" x="574" y="38" text-anchor="end" fill="#fbbf24" font-size="9.2" font-weight="700" font-family="monospace">Priority: HIGH</text>
-              <rect id="rs-ring-1" class="node-glow" x="326" y="42" width="250" height="30" rx="6" fill="#0f172a" stroke="#f43f5e" stroke-width="2" />
-              <rect id="rs-qslot-0-2" x="332" y="46" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="rs-qtxt-0-2"  x="369" y="60" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="rs-qslot-0-1" x="412" y="46" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="rs-qtxt-0-1"  x="449" y="60" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="rs-qslot-0-0" x="492" y="46" width="78" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="rs-qtxt-0-0"  x="531" y="60" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-            </g>
-
-            <!-- Q2 (GREEN · Low Priority / Class 2 · y=118) -->
-            <g id="rs-node-2" class="topo-node">
-              <text id="rs-q-title-1" x="328" y="100" fill="#34d399" font-size="10" font-weight="700">Low Priority Queue (Green · Class 2)</text>
-              <text id="rs-q-weight-1" x="574" y="100" text-anchor="end" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">Priority: LOW</text>
-              <rect id="rs-ring-2" class="node-glow" x="326" y="104" width="250" height="30" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="2" />
-              <rect id="rs-qslot-1-2" x="332" y="108" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="rs-qtxt-1-2"  x="369" y="122" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="rs-qslot-1-1" x="412" y="108" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="rs-qtxt-1-1"  x="449" y="122" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="rs-qslot-1-0" x="492" y="108" width="78" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="rs-qtxt-1-0"  x="531" y="122" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-            </g>
-
-            <!-- Q3 (BLUE · Class 3 · y=180) -->
-            <g id="rs-node-3" class="topo-node">
-              <text id="rs-q-title-2" x="328" y="162" fill="#38bdf8" font-size="10" font-weight="700">Class 3 Queue (Blue · Best Effort)</text>
-              <text id="rs-q-weight-2" x="574" y="162" text-anchor="end" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">w₃ = 1 (17%)</text>
-              <rect id="rs-ring-3" class="node-glow" x="326" y="166" width="250" height="30" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
-              <rect id="rs-qslot-2-2" x="332" y="170" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="rs-qtxt-2-2"  x="369" y="184" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="rs-qslot-2-1" x="412" y="170" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="rs-qtxt-2-1"  x="449" y="184" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-              <rect id="rs-qslot-2-0" x="492" y="170" width="78" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
-              <text id="rs-qtxt-2-0"  x="531" y="184" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
-            </g>
-
-            <!-- Cyclic Scan Indicator (Visible in RR & WFQ) -->
-            <g id="rs-cyclic-arc" style="display:none;">
-              <ellipse cx="645" cy="118" rx="18" ry="68" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5 4" />
-              <text x="645" y="44" text-anchor="middle" fill="#fbbf24" font-size="9" font-weight="700" font-family="monospace">CYCLIC</text>
-            </g>
-
-            <!-- Link Server Circle (Node 4) -->
-            <g id="rs-node-4" class="topo-node" transform="translate(748, 118)">
-              <circle id="rs-ring-4" class="node-glow" r="32" fill="#0f172a" stroke="#2dd4bf" stroke-width="2.2" />
-              <text y="-6" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="monospace">LINK (R)</text>
-              <text id="rs-server-txt" y="10" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="800" font-family="monospace">IDLE</text>
-            </g>
-
-            <!-- Departures Readout Box (Node 5) -->
-            <g id="rs-node-5" class="topo-node">
-              <rect id="rs-ring-5" class="node-glow" x="974" y="88" width="118" height="60" rx="8" fill="#0f172a" stroke="#34d399" stroke-width="1.8" />
-              <text x="1033" y="106" text-anchor="middle" fill="#34d399" font-size="9.5" font-weight="700" font-family="monospace">DEPARTURES</text>
-              <text id="rs-depart-txt" x="1033" y="128" text-anchor="middle" fill="#f1f5f9" font-size="10.2" font-weight="700" font-family="monospace">[ ]</text>
-            </g>
-
-            <!-- Bottom Service & Departure Timeline Bar (Mirrors Lecture Slide Timeline) -->
-            <g id="rs-timeline-bar" transform="translate(26, 212)">
-              <text x="0" y="12" fill="#94a3b8" font-size="9.4" font-weight="700" font-family="monospace">PACKET IN SERVICE TIMELINE:</text>
-              <rect x="0" y="18" width="1068" height="32" rx="6" fill="#0b1120" stroke="#334155" stroke-width="1.2" />
-              <g id="rs-tl-slots"></g>
-            </g>
-          </g>
-
-          <!-- ANIMATED TRAVELING PACKET PILL (Shared across all 5 topologies) -->
+          <!-- ANIMATED TRAVELING PACKET PILL (Shared across all topologies) -->
           <g id="packet-sprite" transform="translate(164, 108)" filter="url(#glow-active)">
             <rect id="packet-pill-bg" x="-42" y="-14" width="84" height="28" rx="14" fill="#38bdf8" stroke="#f8fafc" stroke-width="1.8" />
             <text id="packet-pill-text" y="4" text-anchor="middle" fill="#090d16" font-size="10.5" font-weight="800" font-family="monospace">SYN</text>
@@ -747,7 +606,12 @@
         <div class="card dock-card inspector-panel">
           <div class="card-head">
             <div class="card-title">Packet Inspector</div>
-            <span id="inspector-frame-badge" class="panel-badge">Frame #1</span>
+            <div class="head-actions">
+              <span id="checksum-live-badge" class="panel-badge badge-ok" hidden>✓ Checksum Valid</span>
+              <button id="btn-bitflip" class="lab-toggle-btn" type="button" title="Click any byte in the hex dump to flip a bit and test RFC 1071 checksum verification">⚡ Bit-Flip Lab</button>
+              <button id="btn-bitflip-reset" class="icon-btn sm" type="button" title="Restore original bytes" aria-label="Restore original bytes" hidden>↺</button>
+              <span id="inspector-frame-badge" class="panel-badge">Frame #1</span>
+            </div>
           </div>
           <div class="field-explainer">
             <span id="explainer-tag" class="explainer-tag">INSPECTOR</span>
@@ -775,12 +639,12 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <button id="help-close" class="icon-btn sm modal-close" type="button" aria-label="Close">✕</button>
       <h2 id="help-title">Welcome to <span class="grad">Protocol Explorer</span></h2>
-      <p class="modal-sub">Watch real packets travel through routers, transport protocols, DNS and web caches — down to the individual byte.</p>
+      <p class="modal-sub">Watch real packets move across TCP Congestion Control, TCP/UDP, DNS and web caches — and experiment interactively down to the individual byte.</p>
 
       <ol class="howto">
-        <li><b>Pick a scenario</b><span>Choose from the sidebar — router queuing, TCP, UDP, DNS or web caching.</span></li>
-        <li><b>Play or step through</b><span>Press Play, step hop-by-hop, drag the timeline, or jump to a phase.</span></li>
-        <li><b>Inspect any packet</b><span>Click an arrow or capture row, then hover a field to light up its bytes in the hex dump.</span></li>
+        <li><b>Pick a scenario or lab</b><span>Choose from the sidebar — including the live TCP Congestion Control Lab (Tahoe vs Reno), TCP/UDP, DNS and Web Cache.</span></li>
+        <li><b>Tweak parameters live</b><span>Adjust ssthresh, trigger 3 Dup ACKs or Timeout, and watch the cwnd sawtooth curve recalculate in real time.</span></li>
+        <li><b>Flip bits in the inspector</b><span>Turn on <b>⚡ Bit-Flip Lab</b> and click any hex byte to watch the RFC 1071 checksum fail immediately.</span></li>
       </ol>
 
       <div class="shortcuts">
@@ -798,6 +662,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=2"></script>
+  <script src="./app.js?v=3"></script>
 </body>
 </html>
