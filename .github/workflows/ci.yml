@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: JavaScript syntax check
+        run: node --check app.js
+      - name: Verify every DOM id used by app.js exists in index.html
+        run: |
+          missing=0
+          for id in $(grep -oE 'getElementById\("[a-z0-9-]+"\)' app.js | sed -E 's/.*\("([^"]+)"\)/\1/' | sort -u); do
+            grep -q "id=\"$id\"" index.html || { echo "Missing id: $id"; missing=1; }
+          done
+          exit $missing

@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Interactive, byte-accurate visualizations of router data plane, TCP, UDP, DNS and web caching." />
+  <title>Protocol Explorer · Interactive Networking Visualizer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23c084fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Ccircle cx='9' cy='16' r='3' fill='%23fff'/%3E%3Ccircle cx='23' cy='9' r='3' fill='%23fff'/%3E%3Ccircle cx='23' cy='23' r='3' fill='%23fff'/%3E%3Cpath d='M9 16L23 9M9 16L23 23' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css?v=2" />
+</head>
+<body>
+  <div class="layout">
+    <!-- ================= SIDEBAR: SCENARIO NAVIGATOR ================= -->
+    <aside class="sidebar" aria-label="Scenarios">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="M8.2 11 15.8 7M8.2 13l7.6 4"/></svg>
+        </div>
+        <div>
+          <div class="brand-title">Protocol Explorer</div>
+          <div class="brand-tag">See every packet, hop &amp; byte</div>
+        </div>
+      </div>
+
+      <label class="search">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="scenario-search" type="search" placeholder="Search scenarios…" autocomplete="off" aria-label="Search scenarios" />
+        <kbd>/</kbd>
+      </label>
+
+      <nav id="scenario-nav" class="scenario-nav"></nav>
+
+      <div class="sidebar-foot">
+        <button id="btn-help" class="ghost-btn" type="button"><kbd>?</kbd> Guide &amp; shortcuts</button>
+        <a class="ghost-btn" href="https://github.com/BunKoTuT/protocol-explorer" target="_blank" rel="noopener" aria-label="GitHub repository">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a10.9 10.9 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+        </a>
+      </div>
+    </aside>
+
+    <!-- ================= MAIN ================= -->
+    <main class="main">
+      <!-- Sticky toolbar: current scenario + transport controls -->
+      <header class="toolbar">
+        <div class="scenario-head">
+          <div class="scenario-line">
+            <span id="scenario-layer" class="layer-chip tone-amber">L3</span>
+            <h1 id="scenario-title">Loading…</h1>
+          </div>
+          <div id="brand-sub" class="brand-sub"></div>
+          <div class="mobile-picker">
+            <select id="protocol-select" class="protocol-select" aria-label="Select scenario">
+            <optgroup label="Network Layer (L3) — Data Plane: Router Architecture">
+              <option value="router-input" selected>1. Input Port Queuing: LPM &amp; HOL Blocking (3×3 · 6 Steps)</option>
+              <option value="router-switching">2. Switching Fabric: Memory, Bus &amp; Crossbar (3×3 · 6 Steps)</option>
+              <option value="router-output">3. Output Port Queuing &amp; Buffer Mgmt: ECN &amp; Tail Drop (3×3 · 9 Steps)</option>
+              <option value="router-sched-priority">4. Scheduling (1): Priority — Non-Preemptive 1,3,2,4,5 (10 Steps)</option>
+              <option value="router-sched-rr">5. Scheduling (2): Round Robin (RR) Cyclic Service (9 Steps)</option>
+              <option value="router-sched-wfq">6. Scheduling (3): Weighted Fair Queueing (WFQ) w₁:w₂:w₃ (9 Steps)</option>
+            </optgroup>
+            <optgroup label="Network Layer (L3) — Control Plane">
+              <option value="control-plane-soon" disabled>Routing Algorithms (Link-State / Distance-Vector / BGP — Coming Next)</option>
+            </optgroup>
+            <optgroup label="Transport Layer (L4)">
+              <option value="tcp-handshake">TCP 3-Way Handshake (4 Nodes · 9 Hops)</option>
+              <option value="tcp-retransmit">TCP Reliable Delivery: Packet Loss &amp; Retransmission (4 Nodes · 15 Hops)</option>
+              <option value="udp-exchange">UDP Datagram Exchange: Connectionless (4 Nodes · 6 Hops)</option>
+              <option value="udp-loss">UDP Best-Effort Stream: Packet Loss &amp; No Retransmit (4 Nodes · 9 Hops)</option>
+              <option value="udp-corrupt">UDP Checksum Error: Bit-Flip &amp; Silent Discard (4 Nodes · 6 Hops)</option>
+            </optgroup>
+            <optgroup label="Application Layer (L7) — DNS Name Resolution">
+              <option value="dns-iterated">DNS Name Resolution: (1) Iterated Query (8 Steps)</option>
+              <option value="dns-recursive">DNS Name Resolution: (2) Recursive Query (8 Steps)</option>
+            </optgroup>
+            <optgroup label="Application Layer (L7) — Explicit Local Web Cache">
+              <option value="cache-explicit-hit">Explicit Local Cache: Cache HIT (5 Hops)</option>
+              <option value="cache-explicit-miss">Explicit Local Cache: Cache MISS (22 Hops)</option>
+            </optgroup>
+            <optgroup label="Application Layer (L7) — Transparent Local Web Cache (Client DNS First)">
+              <option value="cache-transparent-hit">Transparent Local Cache: Cache HIT (7 Hops)</option>
+              <option value="cache-transparent-miss">Transparent Local Cache: Cache MISS (22 Hops)</option>
+            </optgroup>
+            </select>
+          </div>
+        </div>
+
+        <div class="transport">
+          <button id="btn-reset" class="icon-btn" type="button" title="Reset (R)" aria-label="Reset">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+          </button>
+          <button id="btn-prev" class="icon-btn" type="button" title="Step back (←)" aria-label="Step back">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+          </button>
+          <button id="btn-play" class="play-btn" type="button" title="Play / Pause (Space)" data-state="play">▶ Play</button>
+          <button id="btn-next" class="icon-btn" type="button" title="Step forward (→)" aria-label="Step forward">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+          </button>
+          <span class="divider-v" aria-hidden="true"></span>
+          <div class="seg" role="group" aria-label="Playback speed">
+            <button class="speed-btn" type="button" data-speed="0.5">0.5×</button>
+            <button class="speed-btn active" type="button" data-speed="1">1×</button>
+            <button class="speed-btn" type="button" data-speed="2">2×</button>
+          </div>
+          <button id="btn-help-top" class="icon-btn" type="button" title="Guide &amp; shortcuts (?)" aria-label="Help">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 1c0 1.8-2.5 2.2-2.5 3.8"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Stage: animated topology + narrative + timeline -->
+      <section id="stage-card" class="card stage-card">
+        <div class="card-head">
+          <div id="topology-title" class="card-title">Network Topology</div>
+          <div class="head-actions">
+            <span id="topology-hop-badge" class="panel-badge">—</span>
+            <button id="btn-fullscreen" class="icon-btn sm" type="button" title="Fullscreen stage (F)" aria-label="Fullscreen">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="stage">
+        <svg id="network-svg" class="topology-svg" viewBox="0 0 1120 280" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="glow-active" x="-35%" y="-35%" width="170%" height="170%">
+              <feGaussianBlur stdDeviation="5" result="blur" />
+              <feComposite in="SourceGraphic" in2="blur" operator="over" />
+            </filter>
+            <pattern id="dot-grid" width="26" height="26" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="1" fill="#1e293b" />
+            </pattern>
+          </defs>
+
+          <rect id="svg-bg-rect" width="1120" height="280" fill="url(#dot-grid)" rx="10" />
+
+          <!-- =============================================================
+               TOPOLOGY A: 4-NODE LINEAR (TCP & UDP)
+               ============================================================= -->
+          <g id="topo-4node" style="display:none;">
+            <path id="t4-link-0-fwd" class="link-path" d="M 164 108 Q 265 66 366 108" fill="none" stroke="#334155" stroke-width="3" stroke-dasharray="6 5" />
+            <path id="t4-link-0-rev" class="link-path" d="M 366 108 Q 265 150 164 108" fill="none" stroke="#334155" stroke-width="3" stroke-dasharray="6 5" />
+            <text id="t4-link-0-lbl" x="265" y="54" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="monospace">LAN / Ethernet</text>
+
+            <path id="t4-link-1-fwd" class="link-path" d="M 434 108 Q 537 66 641 108" fill="none" stroke="#334155" stroke-width="3" stroke-dasharray="6 5" />
+            <path id="t4-link-1-rev" class="link-path" d="M 641 108 Q 537 150 434 108" fill="none" stroke="#334155" stroke-width="3" stroke-dasharray="6 5" />
+            <text id="t4-link-1-lbl" x="537" y="54" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="monospace">WAN / ISP</text>
+
+            <path id="t4-link-2-fwd" class="link-path" d="M 709 108 Q 810 66 911 108" fill="none" stroke="#334155" stroke-width="3" stroke-dasharray="6 5" />
+            <path id="t4-link-2-rev" class="link-path" d="M 911 108 Q 810 150 709 108" fill="none" stroke="#334155" stroke-width="3" stroke-dasharray="6 5" />
+            <text id="t4-link-2-lbl" x="810" y="54" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="monospace">Backbone / DC Edge</text>
+
+            <!-- Node 0: Client -->
+            <g class="topo-node" transform="translate(130, 108)">
+              <circle id="t4-ring-0" class="node-glow" r="34" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
+              <rect x="-15" y="-12" width="30" height="19" rx="2" fill="none" stroke="#e2e8f0" stroke-width="2" />
+              <line x1="-20" y1="11" x2="20" y2="11" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" />
+              <text y="51" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Client</text>
+              <text id="t4-client-ip-txt" y="66" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="monospace">192.168.1.42:51234</text>
+              <text y="80" text-anchor="middle" fill="#64748b" font-size="9.5" font-family="monospace">MAC AA:BB:CC:11:22:33</text>
+              <rect id="t4-badge-0-bg" x="-64" y="90" width="128" height="22" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="t4-badge-0-txt" y="105" text-anchor="middle" fill="#94a3b8" font-size="10.2" font-weight="700" font-family="monospace">CLOSED</text>
+            </g>
+
+            <!-- Node 1: Router -->
+            <g class="topo-node" transform="translate(400, 108)">
+              <circle id="t4-ring-1" class="node-glow" r="34" fill="#0f172a" stroke="#f59e0b" stroke-width="2" />
+              <rect x="-16" y="-8" width="32" height="16" rx="3" fill="none" stroke="#e2e8f0" stroke-width="2" />
+              <line x1="-9" y1="-8" x2="-12" y2="-17" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" />
+              <line x1="9" y1="-8" x2="12" y2="-17" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" />
+              <circle cx="-8" cy="0" r="1.8" fill="#34d399" />
+              <circle cx="0" cy="0" r="1.8" fill="#38bdf8" />
+              <circle cx="8" cy="0" r="1.8" fill="#f59e0b" />
+              <text y="51" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Router (NAT Gateway)</text>
+              <text y="66" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">LAN 192.168.1.1 | WAN 203.0.113.5</text>
+              <text y="80" text-anchor="middle" fill="#64748b" font-size="9.5" font-family="monospace">DE:AD:BE:EF:00:01 / :00:02</text>
+              <rect id="t4-badge-1-bg" x="-138" y="90" width="276" height="22" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="t4-badge-1-txt" y="105" text-anchor="middle" fill="#94a3b8" font-size="9.8" font-weight="700" font-family="monospace">NAT: Idle</text>
+            </g>
+
+            <!-- Node 2: Internet -->
+            <g class="topo-node" transform="translate(675, 108)">
+              <circle id="t4-ring-2" class="node-glow" r="34" fill="#0f172a" stroke="#818cf8" stroke-width="2" />
+              <path d="M -14 8 H 13 A 7 7 0 0 0 14 -6 A 9 9 0 0 0 -3 -11 A 8 8 0 0 0 -16 -3 A 6 6 0 0 0 -14 8 Z"
+                    fill="none" stroke="#c7d2fe" stroke-width="2" stroke-linejoin="round" />
+              <text y="51" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">Internet</text>
+              <text y="66" text-anchor="middle" fill="#94a3b8" font-size="10.2" font-family="monospace">Transit Routers / Backbone</text>
+              <text y="80" text-anchor="middle" fill="#64748b" font-size="9.5" font-family="monospace">ISP &amp; Transit ASNs</text>
+              <rect id="t4-badge-2-bg" x="-64" y="90" width="128" height="22" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="t4-badge-2-txt" y="105" text-anchor="middle" fill="#94a3b8" font-size="10.2" font-weight="700" font-family="monospace">Transit: 7 hops</text>
+            </g>
+
+            <!-- Node 3: HTTPS / UDP Server -->
+            <g class="topo-node" transform="translate(945, 108)">
+              <circle id="t4-ring-3" class="node-glow" r="34" fill="#0f172a" stroke="#34d399" stroke-width="2" />
+              <rect x="-14" y="-15" width="28" height="9" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.8" />
+              <rect x="-14" y="-3" width="28" height="9" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.8" />
+              <rect x="-14" y="9" width="28" height="7" rx="2" fill="none" stroke="#34d399" stroke-width="1.8" />
+              <circle cx="-8" cy="-10.5" r="1.5" fill="#34d399" />
+              <circle cx="-8" cy="1.5" r="1.5" fill="#38bdf8" />
+              <text id="t4-server-name-txt" y="51" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700">HTTPS Server</text>
+              <text id="t4-server-ip-txt" y="66" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="monospace">93.184.216.34:443</text>
+              <text y="80" text-anchor="middle" fill="#64748b" font-size="9.5" font-family="monospace">MAC 00:1A:2B:3C:4D:5E</text>
+              <rect id="t4-badge-3-bg" x="-72" y="90" width="144" height="22" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="t4-badge-3-txt" y="105" text-anchor="middle" fill="#94a3b8" font-size="10.2" font-weight="700" font-family="monospace">LISTEN</text>
+            </g>
+          </g>
+
+          <!-- =============================================================
+               TOPOLOGY B: 5-NODE DNS HIERARCHY (KUROSE & ROSS)
+               ============================================================= -->
+          <g id="topo-dns" style="display:none;">
+            <rect x="16" y="14" width="490" height="26" rx="7" fill="rgba(16, 23, 38, 0.9)" stroke="#24314a" stroke-width="1" />
+            <text id="dns-info-pill-text" x="28" y="31" fill="#94a3b8" font-size="10.5" font-family="monospace">
+              Example: engineering.nyu.edu resolves gaia.cs.umass.edu → 128.119.245.12 (Iterated)
+            </text>
+
+            <path id="td-link-0-fwd" class="link-path" d="M 167 132 Q 280 108 393 132" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="td-link-0-rev" class="link-path" d="M 393 148 Q 280 172 167 148" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <text x="280" y="114" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">1. Query</text>
+            <text x="280" y="172" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">8. Answer</text>
+
+            <path id="td-link-1-fwd" class="link-path" d="M 451 124 Q 582 68 721 52" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="td-link-1-rev" class="link-path" d="M 724 62 Q 596 96 456 132" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <text id="td-lbl-1-fwd" x="576" y="72" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">2</text>
+            <text id="td-lbl-1-rev" x="598" y="102" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">3</text>
+
+            <g id="td-iter-links">
+              <path id="td-link-2-fwd" class="link-path" d="M 457 134 Q 610 116 765 134" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <path id="td-link-2-rev" class="link-path" d="M 765 146 Q 610 164 457 146" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <text x="612" y="121" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">4</text>
+              <text x="612" y="164" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">5</text>
+
+              <path id="td-link-3-fwd" class="link-path" d="M 456 148 Q 596 184 724 218" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <path id="td-link-3-rev" class="link-path" d="M 721 228 Q 582 212 451 156" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <text x="598" y="186" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">6</text>
+              <text x="576" y="216" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">7</text>
+            </g>
+
+            <g id="td-recur-links" style="display:none;">
+              <path id="td-link-4-fwd" class="link-path" d="M 766 76 Q 792 92 795 112" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <path id="td-link-4-rev" class="link-path" d="M 776 116 Q 758 98 752 80" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <text x="798" y="94" text-anchor="start" fill="#94a3b8" font-size="10" font-family="monospace">3</text>
+              <text x="748" y="104" text-anchor="end" fill="#94a3b8" font-size="10" font-family="monospace">6</text>
+
+              <path id="td-link-5-fwd" class="link-path" d="M 795 168 Q 792 188 766 204" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <path id="td-link-5-rev" class="link-path" d="M 752 200 Q 758 182 776 164" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <text x="798" y="192" text-anchor="start" fill="#94a3b8" font-size="10" font-family="monospace">4</text>
+              <text x="748" y="182" text-anchor="end" fill="#94a3b8" font-size="10" font-family="monospace">5</text>
+            </g>
+
+            <g class="topo-node" transform="translate(135, 140)">
+              <circle id="td-ring-0" class="node-glow" r="30" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
+              <rect x="-13" y="-10" width="26" height="16" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.8" />
+              <line x1="-18" y1="10" x2="18" y2="10" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" />
+              <text y="45" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">Requesting Host</text>
+              <text y="59" text-anchor="middle" fill="#94a3b8" font-size="9.8" font-family="monospace">engineering.nyu.edu</text>
+              <text y="72" text-anchor="middle" fill="#64748b" font-size="9.2" font-family="monospace">128.122.10.25</text>
+              <rect id="td-badge-0-bg" x="-66" y="79" width="132" height="20" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="td-badge-0-txt" y="92" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-weight="700" font-family="monospace">Stub Resolver</text>
+            </g>
+
+            <g class="topo-node" transform="translate(425, 140)">
+              <circle id="td-ring-1" class="node-glow" r="30" fill="#0f172a" stroke="#fb7185" stroke-width="2" />
+              <rect x="-12" y="-13" width="24" height="8" rx="2" fill="none" stroke="#fda4af" stroke-width="1.6" />
+              <rect x="-12" y="-2" width="24" height="8" rx="2" fill="none" stroke="#fda4af" stroke-width="1.6" />
+              <rect x="-12" y="9" width="24" height="6" rx="2" fill="none" stroke="#fb7185" stroke-width="1.6" />
+              <text y="45" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">Local DNS Server</text>
+              <text y="59" text-anchor="middle" fill="#94a3b8" font-size="9.8" font-family="monospace">dns.nyu.edu</text>
+              <text y="72" text-anchor="middle" fill="#64748b" font-size="9.2" font-family="monospace">128.122.1.53</text>
+              <rect id="td-badge-1-bg" x="-70" y="79" width="140" height="20" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="td-badge-1-txt" y="92" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-weight="700" font-family="monospace">Cache: Empty</text>
+            </g>
+
+            <g class="topo-node" transform="translate(750, 52)">
+              <circle id="td-ring-2" class="node-glow" r="26" fill="#0f172a" stroke="#f59e0b" stroke-width="2" />
+              <circle cx="0" cy="0" r="10" fill="none" stroke="#fcd34d" stroke-width="1.6" />
+              <line x1="-10" y1="0" x2="10" y2="0" stroke="#f59e0b" stroke-width="1.4" />
+              <ellipse cx="0" cy="0" rx="4.5" ry="10" fill="none" stroke="#f59e0b" stroke-width="1.4" />
+              <text x="36" y="-8" text-anchor="start" fill="#f1f5f9" font-size="11.5" font-weight="700">Root DNS Server</text>
+              <text x="36" y="6" text-anchor="start" fill="#94a3b8" font-size="9.6" font-family="monospace">a.root-servers.net · 198.41.0.4</text>
+              <rect id="td-badge-2-bg" x="36" y="13" width="150" height="19" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="td-badge-2-txt" x="111" y="26" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">Ready</text>
+            </g>
+
+            <g class="topo-node" transform="translate(795, 140)">
+              <circle id="td-ring-3" class="node-glow" r="26" fill="#0f172a" stroke="#a78bfa" stroke-width="2" />
+              <rect x="-11" y="-11" width="22" height="22" rx="3" fill="none" stroke="#c4b5fd" stroke-width="1.7" />
+              <text y="4" text-anchor="middle" fill="#a78bfa" font-size="9" font-weight="800" font-family="monospace">.edu</text>
+              <text x="36" y="-8" text-anchor="start" fill="#f1f5f9" font-size="11.5" font-weight="700">TLD DNS Server (.edu)</text>
+              <text x="36" y="6" text-anchor="start" fill="#94a3b8" font-size="9.6" font-family="monospace">a.edu-servers.net · 192.5.6.30</text>
+              <rect id="td-badge-3-bg" x="36" y="13" width="150" height="19" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="td-badge-3-txt" x="111" y="26" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">Ready</text>
+            </g>
+
+            <g class="topo-node" transform="translate(750, 228)">
+              <circle id="td-ring-4" class="node-glow" r="26" fill="#0f172a" stroke="#34d399" stroke-width="2" />
+              <rect x="-11" y="-12" width="22" height="7" rx="1.5" fill="none" stroke="#6ee7b7" stroke-width="1.5" />
+              <rect x="-11" y="-2" width="22" height="7" rx="1.5" fill="none" stroke="#6ee7b7" stroke-width="1.5" />
+              <rect x="-11" y="8" width="22" height="5" rx="1.5" fill="none" stroke="#34d399" stroke-width="1.5" />
+              <text x="36" y="-8" text-anchor="start" fill="#f1f5f9" font-size="11.5" font-weight="700">Authoritative DNS</text>
+              <text x="36" y="6" text-anchor="start" fill="#94a3b8" font-size="9.6" font-family="monospace">dns.cs.umass.edu · 128.119.240.1</text>
+              <rect id="td-badge-4-bg" x="36" y="13" width="166" height="19" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="td-badge-4-txt" x="119" y="26" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">Zone: cs.umass.edu</text>
+            </g>
+          </g>
+
+          <!-- =============================================================
+               TOPOLOGY C: 6-NODE LOCAL WEB CACHE + LOCAL DNS (INSTITUTIONAL LAN)
+               ============================================================= -->
+          <g id="topo-cache" style="display:none;">
+            <rect x="14" y="14" width="448" height="254" rx="12" fill="rgba(45, 212, 191, 0.04)" stroke="#2dd4bf" stroke-width="1.4" stroke-dasharray="6 5" opacity="0.65" />
+            <text x="26" y="33" fill="#2dd4bf" font-size="10" font-weight="700" font-family="monospace">LOCAL LAN · 192.168.1.0/24</text>
+
+            <path id="tc-link-0-fwd" class="link-path" d="M 120 176 Q 191 144 262 176" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="tc-link-0-rev" class="link-path" d="M 262 176 Q 191 208 120 176" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <text id="tc-link-0-label" x="191" y="138" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="monospace">LAN / Local Proxy (:8080)</text>
+
+            <g id="tc-explicit-dns-link">
+              <path id="tc-link-1-fwd" class="link-path" d="M 282 148 Q 254 116 282 84" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <path id="tc-link-1-rev" class="link-path" d="M 298 84 Q 326 116 298 148" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <text x="322" y="119" text-anchor="start" fill="#94a3b8" font-size="9.2" font-family="monospace">Cache → Local DNS</text>
+            </g>
+
+            <g id="tc-transparent-dns-link" style="display:none;">
+              <path id="tc-link-5-fwd" class="link-path" d="M 104 152 Q 158 76 266 56" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <path id="tc-link-5-rev" class="link-path" d="M 268 68 Q 186 102 114 162" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+              <text x="150" y="84" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-family="monospace">Client → Local DNS</text>
+            </g>
+
+            <path id="tc-link-2-fwd" class="link-path" d="M 318 176 Q 426 142 534 176" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="tc-link-2-rev" class="link-path" d="M 534 176 Q 426 210 318 176" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <text x="426" y="136" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="monospace">LAN / Gateway</text>
+
+            <path id="tc-link-3-fwd" class="link-path" d="M 590 176 Q 665 142 740 176" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="tc-link-3-rev" class="link-path" d="M 740 176 Q 665 210 590 176" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <text x="665" y="136" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="monospace">WAN / ISP</text>
+
+            <path id="tc-link-4-fwd" class="link-path" d="M 796 176 Q 874 142 952 176" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="tc-link-4-rev" class="link-path" d="M 952 176 Q 874 210 796 176" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <text x="874" y="136" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="monospace">Origin (TCP/80)</text>
+
+            <g id="tc-node-0" class="topo-node" transform="translate(92, 176)">
+              <circle id="tc-ring-0" class="node-glow" r="26" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
+              <rect x="-12" y="-9" width="24" height="15" rx="2" fill="none" stroke="#e2e8f0" stroke-width="1.8" />
+              <line x1="-16" y1="9" x2="16" y2="9" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" />
+              <text y="40" text-anchor="middle" fill="#f1f5f9" font-size="11.2" font-weight="700">Client (Browser)</text>
+              <text y="53" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="monospace">192.168.1.42</text>
+              <rect id="tc-badge-0-bg" x="-64" y="60" width="128" height="20" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="tc-badge-0-txt" y="73" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">Idle</text>
+            </g>
+
+            <g id="tc-node-1" class="topo-node" transform="translate(290, 176)">
+              <circle id="tc-ring-1" class="node-glow" r="26" fill="#0f172a" stroke="#2dd4bf" stroke-width="2" />
+              <ellipse cx="0" cy="-8" rx="11" ry="4" fill="none" stroke="#5eead4" stroke-width="1.6" />
+              <path d="M -11 -8 V 8 A 11 4 0 0 0 11 8 V -8" fill="none" stroke="#2dd4bf" stroke-width="1.6" />
+              <path d="M -11 0 A 11 4 0 0 0 11 0" fill="none" stroke="#2dd4bf" stroke-width="1.3" />
+              <text y="40" text-anchor="middle" fill="#f1f5f9" font-size="11.2" font-weight="700">Local Web Cache</text>
+              <text id="tc-cache-ip-label" y="53" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="monospace">192.168.1.10:8080</text>
+              <rect id="tc-badge-1-bg" x="-70" y="60" width="140" height="20" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="tc-badge-1-txt" y="73" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">Proxy Ready</text>
+            </g>
+
+            <g id="tc-node-2" class="topo-node" transform="translate(290, 58)">
+              <circle id="tc-ring-2" class="node-glow" r="24" fill="#0f172a" stroke="#fb7185" stroke-width="2" />
+              <circle cx="0" cy="0" r="9.5" fill="none" stroke="#fda4af" stroke-width="1.6" />
+              <ellipse cx="0" cy="0" rx="4.2" ry="9.5" fill="none" stroke="#fb7185" stroke-width="1.3" />
+              <line x1="-9.5" y1="0" x2="9.5" y2="0" stroke="#fb7185" stroke-width="1.3" />
+              <text x="32" y="-8" text-anchor="start" fill="#f1f5f9" font-size="11.2" font-weight="700">Local DNS Server</text>
+              <text x="32" y="6" text-anchor="start" fill="#94a3b8" font-size="9.5" font-family="monospace">192.168.1.53:53 (LAN)</text>
+              <rect id="tc-badge-2-bg" x="32" y="13" width="128" height="19" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="tc-badge-2-txt" x="96" y="26" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">Ready (LAN)</text>
+            </g>
+
+            <g id="tc-node-3" class="topo-node" transform="translate(562, 176)">
+              <circle id="tc-ring-3" class="node-glow" r="26" fill="#0f172a" stroke="#f59e0b" stroke-width="2" />
+              <rect x="-13" y="-6" width="26" height="12" rx="2.5" fill="none" stroke="#e2e8f0" stroke-width="1.7" />
+              <line x1="-7" y1="-6" x2="-10" y2="-14" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" />
+              <line x1="7" y1="-6" x2="10" y2="-14" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" />
+              <circle cx="-5" cy="0" r="1.5" fill="#34d399" />
+              <circle cx="0" cy="0" r="1.5" fill="#38bdf8" />
+              <circle cx="5" cy="0" r="1.5" fill="#f59e0b" />
+              <text y="40" text-anchor="middle" fill="#f1f5f9" font-size="11.2" font-weight="700">Router (NAT)</text>
+              <text y="53" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-family="monospace">192.168.1.1 | 203.0.113.5</text>
+              <rect id="tc-badge-3-bg" x="-68" y="60" width="136" height="20" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="tc-badge-3-txt" y="73" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">NAT: Idle</text>
+            </g>
+
+            <g id="tc-node-4" class="topo-node" transform="translate(768, 176)">
+              <circle id="tc-ring-4" class="node-glow" r="26" fill="#0f172a" stroke="#818cf8" stroke-width="2" />
+              <path d="M -11 6 H 10 A 5.5 5.5 0 0 0 11 -5 A 7.5 7.5 0 0 0 -3 -8 A 6.5 6.5 0 0 0 -13 -2 A 5 5 0 0 0 -11 6 Z"
+                    fill="none" stroke="#c7d2fe" stroke-width="1.8" stroke-linejoin="round" />
+              <text y="40" text-anchor="middle" fill="#f1f5f9" font-size="11.2" font-weight="700">Internet</text>
+              <text y="53" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-family="monospace">ISP Core / Transit</text>
+              <rect id="tc-badge-4-bg" x="-60" y="60" width="120" height="20" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="tc-badge-4-txt" y="73" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">Transit: 7 hops</text>
+            </g>
+
+            <g id="tc-node-5" class="topo-node" transform="translate(980, 176)">
+              <circle id="tc-ring-5" class="node-glow" r="26" fill="#0f172a" stroke="#fbbf24" stroke-width="2" />
+              <rect x="-11" y="-12" width="22" height="7" rx="1.5" fill="none" stroke="#e2e8f0" stroke-width="1.5" />
+              <rect x="-11" y="-2" width="22" height="7" rx="1.5" fill="none" stroke="#e2e8f0" stroke-width="1.5" />
+              <rect x="-11" y="8" width="22" height="5" rx="1.5" fill="none" stroke="#fbbf24" stroke-width="1.5" />
+              <text y="40" text-anchor="middle" fill="#f1f5f9" font-size="11.2" font-weight="700">Origin HTTP Server</text>
+              <text y="53" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="monospace">93.184.216.34:80</text>
+              <rect id="tc-badge-5-bg" x="-66" y="60" width="132" height="20" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1" />
+              <text id="tc-badge-5-txt" y="73" text-anchor="middle" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">Idle</text>
+            </g>
+          </g>
+
+          <!-- =============================================================
+               TOPOLOGY D: 3x3 ROUTER SWITCH FABRIC (INPUT / FABRIC / OUTPUT)
+               ============================================================= -->
+          <g id="topo-router-3x3" style="display:none;">
+            <!-- Outer Router Hardware Chassis Boundary -->
+            <rect x="12" y="8" width="1096" height="264" rx="12" fill="rgba(56, 189, 248, 0.03)" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="7 5" opacity="0.72" />
+            <text id="r3-header-lbl" x="26" y="26" fill="#38bdf8" font-size="10" font-weight="700" font-family="monospace">ROUTER DATA PLANE · 3×3 SWITCH FABRIC · INPUT &amp; OUTPUT PORT QUEUING</text>
+            <rect x="748" y="12" width="346" height="20" rx="5" fill="rgba(16, 23, 38, 0.92)" stroke="#334155" stroke-width="1" />
+            <text id="r3-time-pill" x="921" y="25" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-weight="700" font-family="monospace">Time Slot: t · Fabric Speed: 1 × R_line</text>
+
+            <!-- Central 3x3 Switch Fabric Box -->
+            <rect x="345" y="42" width="215" height="214" rx="10" fill="#0d1526" stroke="#fbbf24" stroke-width="1.6" />
+            <!-- Subtle Crossbar Matrix Lines -->
+            <line x1="365" y1="74"  x2="540" y2="74"  stroke="#1e293b" stroke-width="1.2" />
+            <line x1="365" y1="148" x2="540" y2="148" stroke="#1e293b" stroke-width="1.2" />
+            <line x1="365" y1="222" x2="540" y2="222" stroke="#1e293b" stroke-width="1.2" />
+            <line x1="408" y1="54"  x2="408" y2="244" stroke="#1e293b" stroke-width="1.2" />
+            <line x1="452" y1="54"  x2="452" y2="244" stroke="#1e293b" stroke-width="1.2" />
+            <line x1="496" y1="54"  x2="496" y2="244" stroke="#1e293b" stroke-width="1.2" />
+            <text x="452" y="138" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700" opacity="0.28">SWITCH</text>
+            <text x="452" y="155" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700" opacity="0.28">FABRIC</text>
+            <text id="r3-fabric-badge" x="452" y="248" text-anchor="middle" fill="#fbbf24" font-size="9.2" font-weight="700" font-family="monospace">Crossbar Matrix</text>
+
+            <!-- 3x3 Fabric Links -->
+            <!-- 0: In 1 -> Out 1 (Red straight top) -->
+            <path id="r3-link-0-fwd" class="link-path" d="M 206 74 L 686 74" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="r3-link-0-rev" class="link-path" d="M 686 74 L 206 74" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <!-- 1: In 1 -> Out 2 (Blue diag top->mid) -->
+            <path id="r3-link-1-fwd" class="link-path" d="M 206 74 L 442 74 L 548 148 L 686 148" fill="none" stroke="#334155" stroke-width="2.2" stroke-dasharray="5 5" opacity="0.7" />
+            <path id="r3-link-1-rev" class="link-path" d="M 686 148 L 548 148 L 442 74 L 206 74" fill="none" stroke="#334155" stroke-width="2.2" stroke-dasharray="5 5" opacity="0.7" />
+            <!-- 2: In 1 -> Out 3 (Green diag top->bot) -->
+            <path id="r3-link-2-fwd" class="link-path" d="M 206 74 L 430 74 L 548 222 L 686 222" fill="none" stroke="#334155" stroke-width="2.2" stroke-dasharray="5 5" opacity="0.65" />
+            <path id="r3-link-2-rev" class="link-path" d="M 686 222 L 548 222 L 430 74 L 206 74" fill="none" stroke="#334155" stroke-width="2.2" stroke-dasharray="5 5" opacity="0.65" />
+            <!-- 3: In 2 -> Out 2 (Blue straight mid) -->
+            <path id="r3-link-3-fwd" class="link-path" d="M 206 148 L 686 148" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="r3-link-3-rev" class="link-path" d="M 686 148 L 206 148" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <!-- 4: In 3 -> Out 1 (Red diag bot->top — Contention Path!) -->
+            <path id="r3-link-4-fwd" class="link-path" d="M 206 222 L 430 222 L 548 74 L 686 74" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="r3-link-4-rev" class="link-path" d="M 686 74 L 548 74 L 430 222 L 206 222" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <!-- 5: In 3 -> Out 3 (Green straight bot) -->
+            <path id="r3-link-5-fwd" class="link-path" d="M 206 222 L 686 222" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="r3-link-5-rev" class="link-path" d="M 686 222 L 206 222" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <!-- 6, 7, 8: Output Buffers -> Outgoing Links -->
+            <path id="r3-link-6-fwd" class="link-path" d="M 880 74 L 1078 74" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
+            <path id="r3-link-6-rev" class="link-path" d="M 1078 74 L 880 74" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
+            <path id="r3-link-7-fwd" class="link-path" d="M 880 148 L 1078 148" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
+            <path id="r3-link-7-rev" class="link-path" d="M 1078 148 L 880 148" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
+            <path id="r3-link-8-fwd" class="link-path" d="M 880 222 L 1078 222" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
+            <path id="r3-link-8-rev" class="link-path" d="M 1078 222 L 880 222" fill="none" stroke="#334155" stroke-width="2.6" stroke-dasharray="6 5" />
+
+            <!-- INPUT PORT 1 (y=74) with 3-slot Queue Tray (Rightmost = Front of Queue) -->
+            <g id="r3-node-0" class="topo-node">
+              <text x="24" y="51" fill="#f1f5f9" font-size="10" font-weight="700">Input Port 1 (LPM)</text>
+              <text id="r3-in-lbl-0" x="205" y="51" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Queue: [R, B]</text>
+              <rect id="r3-ring-0" class="node-glow" x="24" y="58" width="182" height="32" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8" />
+              <rect id="r3-inq-0-2" x="30"  y="63" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-int-0-2" x="56"  y="77" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="r3-inq-0-1" x="88"  y="63" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-int-0-1" x="114" y="77" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="r3-inq-0-0" x="146" y="63" width="54" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-int-0-0" x="173" y="77" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+            </g>
+
+            <!-- INPUT PORT 2 (y=148) -->
+            <g id="r3-node-1" class="topo-node">
+              <text x="24" y="125" fill="#f1f5f9" font-size="10" font-weight="700">Input Port 2 (LPM)</text>
+              <text id="r3-in-lbl-1" x="205" y="125" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Queue: [B]</text>
+              <rect id="r3-ring-1" class="node-glow" x="24" y="132" width="182" height="32" rx="6" fill="#0f172a" stroke="#60a5fa" stroke-width="1.8" />
+              <rect id="r3-inq-1-2" x="30"  y="137" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-int-1-2" x="56"  y="151" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="r3-inq-1-1" x="88"  y="137" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-int-1-1" x="114" y="151" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="r3-inq-1-0" x="146" y="137" width="54" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-int-1-0" x="173" y="151" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+            </g>
+
+            <!-- INPUT PORT 3 (y=222) -->
+            <g id="r3-node-2" class="topo-node">
+              <text x="24" y="199" fill="#f1f5f9" font-size="10" font-weight="700">Input Port 3 (LPM)</text>
+              <text id="r3-in-lbl-2" x="205" y="199" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Queue: [R, G]</text>
+              <rect id="r3-ring-2" class="node-glow" x="24" y="206" width="182" height="32" rx="6" fill="#0f172a" stroke="#fb7185" stroke-width="1.8" />
+              <rect id="r3-inq-2-2" x="30"  y="211" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-int-2-2" x="56"  y="225" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="r3-inq-2-1" x="88"  y="211" width="52" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-int-2-1" x="114" y="225" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="r3-inq-2-0" x="146" y="211" width="54" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-int-2-0" x="173" y="225" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <text id="r3-hol-note" x="115" y="253" text-anchor="middle" fill="#fb7185" font-size="9.2" font-weight="700" font-family="monospace"></text>
+            </g>
+
+            <!-- OUTPUT PORT 1 (RED · y=74) with 3-slot Buffer Tray (Rightmost = Head of Queue) -->
+            <g id="r3-node-3" class="topo-node">
+              <text x="688" y="51" fill="#fb7185" font-size="10" font-weight="700">Output Port 1 (Red)</text>
+              <text id="r3-out-lbl-0" x="878" y="51" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Buffer: 0/3</text>
+              <rect id="r3-ring-3" class="node-glow" x="686" y="58" width="194" height="32" rx="6" fill="#0f172a" stroke="#f43f5e" stroke-width="2" />
+              <rect id="r3-outq-0-2" x="692" y="63" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-outt-0-2" x="721" y="77" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
+              <rect id="r3-outq-0-1" x="754" y="63" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-outt-0-1" x="783" y="77" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
+              <rect id="r3-outq-0-0" x="816" y="63" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-outt-0-0" x="845" y="77" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
+              <text id="r3-tx-lbl-0" x="980" y="66" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="monospace">Link 1 (R)</text>
+            </g>
+
+            <!-- OUTPUT PORT 2 (BLUE · y=148) -->
+            <g id="r3-node-4" class="topo-node">
+              <text x="688" y="125" fill="#38bdf8" font-size="10" font-weight="700">Output Port 2 (Blue)</text>
+              <text id="r3-out-lbl-1" x="878" y="125" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Buffer: 0/3</text>
+              <rect id="r3-ring-4" class="node-glow" x="686" y="132" width="194" height="32" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
+              <rect id="r3-outq-1-2" x="692" y="137" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-outt-1-2" x="721" y="151" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
+              <rect id="r3-outq-1-1" x="754" y="137" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-outt-1-1" x="783" y="151" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
+              <rect id="r3-outq-1-0" x="816" y="137" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-outt-1-0" x="845" y="151" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
+              <text id="r3-tx-lbl-1" x="980" y="140" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="monospace">Link 2 (R)</text>
+            </g>
+
+            <!-- OUTPUT PORT 3 (GREEN · y=222) -->
+            <g id="r3-node-5" class="topo-node">
+              <text x="688" y="199" fill="#34d399" font-size="10" font-weight="700">Output Port 3 (Green)</text>
+              <text id="r3-out-lbl-2" x="878" y="199" text-anchor="end" fill="#94a3b8" font-size="9" font-family="monospace">Buffer: 0/3</text>
+              <rect id="r3-ring-5" class="node-glow" x="686" y="206" width="194" height="32" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="2" />
+              <rect id="r3-outq-2-2" x="692" y="211" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-outt-2-2" x="721" y="225" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
+              <rect id="r3-outq-2-1" x="754" y="211" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-outt-2-1" x="783" y="225" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
+              <rect id="r3-outq-2-0" x="816" y="211" width="58" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="r3-outt-2-0" x="845" y="225" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">EMPTY</text>
+              <text id="r3-tx-lbl-2" x="980" y="214" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="monospace">Link 3 (R)</text>
+            </g>
+          </g>
+
+          <!-- =============================================================
+               TOPOLOGY E: OUTPUT PORT PACKET SCHEDULING (PRIORITY / RR / WFQ)
+               ============================================================= -->
+          <g id="topo-router-sched" style="display:none;">
+            <rect x="12" y="8" width="1096" height="264" rx="12" fill="rgba(45, 212, 191, 0.03)" stroke="#2dd4bf" stroke-width="1.4" stroke-dasharray="7 5" opacity="0.72" />
+            <text id="rs-header-lbl" x="26" y="25" fill="#2dd4bf" font-size="10" font-weight="700" font-family="monospace">OUTPUT PORT SCHEDULING · CLASSIFIER → CLASS QUEUES → LINK SERVER (R)</text>
+            <rect x="690" y="12" width="404" height="20" rx="5" fill="rgba(16, 23, 38, 0.92)" stroke="#334155" stroke-width="1" />
+            <text id="rs-formula-pill" x="892" y="25" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-weight="700" font-family="monospace">Non-Preemptive Priority · FCFS Within Class</text>
+
+            <!-- Links -->
+            <!-- 0,1,2: Arrivals -> Classifier -> Q1 / Q2 / Q3 -->
+            <path id="rs-link-0-fwd" class="link-path" d="M 38 118 L 160 118 L 326 56" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-0-rev" class="link-path" d="M 326 56 L 160 118 L 38 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-1-fwd" class="link-path" d="M 38 118 L 326 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-1-rev" class="link-path" d="M 326 118 L 38 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-2-fwd" class="link-path" d="M 38 118 L 160 118 L 326 180" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-2-rev" class="link-path" d="M 326 180 L 160 118 L 38 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+
+            <!-- 3,4,5: Q1 / Q2 / Q3 -> Link R -> Departures -->
+            <path id="rs-link-3-fwd" class="link-path" d="M 576 56 L 748 118 L 970 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-3-rev" class="link-path" d="M 970 118 L 748 118 L 576 56" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-4-fwd" class="link-path" d="M 576 118 L 970 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-4-rev" class="link-path" d="M 970 118 L 576 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-5-fwd" class="link-path" d="M 576 180 L 748 118 L 970 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-5-rev" class="link-path" d="M 970 118 L 748 118 L 576 180" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+
+            <!-- 6: Q2 -> Link R (enters service without departing yet, for non-preemptive demo) -->
+            <path id="rs-link-6-fwd" class="link-path" d="M 576 118 L 748 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-6-rev" class="link-path" d="M 748 118 L 576 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <!-- 7: Link R -> Departures (finishes service) -->
+            <path id="rs-link-7-fwd" class="link-path" d="M 748 118 L 970 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <path id="rs-link-7-rev" class="link-path" d="M 970 118 L 748 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" />
+            <!-- 8: Arrivals -> Classifier -> through empty Q1 -> straight into Link R -->
+            <path id="rs-link-8-fwd" class="link-path" d="M 38 118 L 160 118 L 326 56 L 576 56 L 748 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" opacity="0.45" />
+            <path id="rs-link-8-rev" class="link-path" d="M 748 118 L 576 56 L 326 56 L 160 118 L 38 118" fill="none" stroke="#334155" stroke-width="2.5" stroke-dasharray="6 5" opacity="0.45" />
+
+            <!-- Classifier Triangle (Node 0) -->
+            <g id="rs-node-0" class="topo-node">
+              <text x="58" y="102" text-anchor="middle" fill="#94a3b8" font-size="9.4" font-family="monospace">Arrivals</text>
+              <polygon id="rs-ring-0" class="node-glow" points="118,74 118,162 204,118" fill="#0f172a" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" />
+              <text x="150" y="121" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="monospace">CLASSIFY</text>
+            </g>
+
+            <!-- Q1 (RED · High Priority / Class 1 · y=56) -->
+            <g id="rs-node-1" class="topo-node">
+              <text id="rs-q-title-0" x="328" y="38" fill="#fb7185" font-size="10" font-weight="700">High Priority Queue (Red · Class 1)</text>
+              <text id="rs-q-weight-0" x="574" y="38" text-anchor="end" fill="#fbbf24" font-size="9.2" font-weight="700" font-family="monospace">Priority: HIGH</text>
+              <rect id="rs-ring-1" class="node-glow" x="326" y="42" width="250" height="30" rx="6" fill="#0f172a" stroke="#f43f5e" stroke-width="2" />
+              <rect id="rs-qslot-0-2" x="332" y="46" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="rs-qtxt-0-2"  x="369" y="60" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="rs-qslot-0-1" x="412" y="46" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="rs-qtxt-0-1"  x="449" y="60" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="rs-qslot-0-0" x="492" y="46" width="78" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="rs-qtxt-0-0"  x="531" y="60" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+            </g>
+
+            <!-- Q2 (GREEN · Low Priority / Class 2 · y=118) -->
+            <g id="rs-node-2" class="topo-node">
+              <text id="rs-q-title-1" x="328" y="100" fill="#34d399" font-size="10" font-weight="700">Low Priority Queue (Green · Class 2)</text>
+              <text id="rs-q-weight-1" x="574" y="100" text-anchor="end" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">Priority: LOW</text>
+              <rect id="rs-ring-2" class="node-glow" x="326" y="104" width="250" height="30" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="2" />
+              <rect id="rs-qslot-1-2" x="332" y="108" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="rs-qtxt-1-2"  x="369" y="122" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="rs-qslot-1-1" x="412" y="108" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="rs-qtxt-1-1"  x="449" y="122" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="rs-qslot-1-0" x="492" y="108" width="78" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="rs-qtxt-1-0"  x="531" y="122" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+            </g>
+
+            <!-- Q3 (BLUE · Class 3 · y=180) -->
+            <g id="rs-node-3" class="topo-node">
+              <text id="rs-q-title-2" x="328" y="162" fill="#38bdf8" font-size="10" font-weight="700">Class 3 Queue (Blue · Best Effort)</text>
+              <text id="rs-q-weight-2" x="574" y="162" text-anchor="end" fill="#94a3b8" font-size="9.2" font-weight="700" font-family="monospace">w₃ = 1 (17%)</text>
+              <rect id="rs-ring-3" class="node-glow" x="326" y="166" width="250" height="30" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="2" />
+              <rect id="rs-qslot-2-2" x="332" y="170" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="rs-qtxt-2-2"  x="369" y="184" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="rs-qslot-2-1" x="412" y="170" width="74" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="rs-qtxt-2-1"  x="449" y="184" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+              <rect id="rs-qslot-2-0" x="492" y="170" width="78" height="22" rx="3" fill="#1e293b" stroke="#334155" stroke-width="1" />
+              <text id="rs-qtxt-2-0"  x="531" y="184" text-anchor="middle" fill="#64748b" font-size="8.6" font-weight="700" font-family="monospace">—</text>
+            </g>
+
+            <!-- Cyclic Scan Indicator (Visible in RR & WFQ) -->
+            <g id="rs-cyclic-arc" style="display:none;">
+              <ellipse cx="645" cy="118" rx="18" ry="68" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5 4" />
+              <text x="645" y="44" text-anchor="middle" fill="#fbbf24" font-size="9" font-weight="700" font-family="monospace">CYCLIC</text>
+            </g>
+
+            <!-- Link Server Circle (Node 4) -->
+            <g id="rs-node-4" class="topo-node" transform="translate(748, 118)">
+              <circle id="rs-ring-4" class="node-glow" r="32" fill="#0f172a" stroke="#2dd4bf" stroke-width="2.2" />
+              <text y="-6" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="monospace">LINK (R)</text>
+              <text id="rs-server-txt" y="10" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="800" font-family="monospace">IDLE</text>
+            </g>
+
+            <!-- Departures Readout Box (Node 5) -->
+            <g id="rs-node-5" class="topo-node">
+              <rect id="rs-ring-5" class="node-glow" x="974" y="88" width="118" height="60" rx="8" fill="#0f172a" stroke="#34d399" stroke-width="1.8" />
+              <text x="1033" y="106" text-anchor="middle" fill="#34d399" font-size="9.5" font-weight="700" font-family="monospace">DEPARTURES</text>
+              <text id="rs-depart-txt" x="1033" y="128" text-anchor="middle" fill="#f1f5f9" font-size="10.2" font-weight="700" font-family="monospace">[ ]</text>
+            </g>
+
+            <!-- Bottom Service & Departure Timeline Bar (Mirrors Lecture Slide Timeline) -->
+            <g id="rs-timeline-bar" transform="translate(26, 212)">
+              <text x="0" y="12" fill="#94a3b8" font-size="9.4" font-weight="700" font-family="monospace">PACKET IN SERVICE TIMELINE:</text>
+              <rect x="0" y="18" width="1068" height="32" rx="6" fill="#0b1120" stroke="#334155" stroke-width="1.2" />
+              <g id="rs-tl-slots"></g>
+            </g>
+          </g>
+
+          <!-- ANIMATED TRAVELING PACKET PILL (Shared across all 5 topologies) -->
+          <g id="packet-sprite" transform="translate(164, 108)" filter="url(#glow-active)">
+            <rect id="packet-pill-bg" x="-42" y="-14" width="84" height="28" rx="14" fill="#38bdf8" stroke="#f8fafc" stroke-width="1.8" />
+            <text id="packet-pill-text" y="4" text-anchor="middle" fill="#090d16" font-size="10.5" font-weight="800" font-family="monospace">SYN</text>
+          </g>
+
+          <!-- PACKET DROP / CHECKSUM FAIL INDICATOR -->
+          <g id="drop-marker" transform="translate(810, 86)" style="display:none;" filter="url(#glow-active)">
+            <circle r="17" fill="rgba(244, 63, 94, 0.2)" stroke="#f43f5e" stroke-width="2.2" stroke-dasharray="4 3" />
+            <line x1="-8" y1="-8" x2="8" y2="8" stroke="#fb7185" stroke-width="3" stroke-linecap="round" />
+            <line x1="8" y1="-8" x2="-8" y2="8" stroke="#fb7185" stroke-width="3" stroke-linecap="round" />
+            <rect x="-54" y="22" width="108" height="19" rx="5" fill="#4c0519" stroke="#f43f5e" stroke-width="1.2" />
+            <text id="drop-marker-text" y="35" text-anchor="middle" fill="#fda4af" font-size="9.5" font-weight="800" font-family="monospace">DROPPED (LOST)</text>
+          </g>
+        </svg>
+        </div>
+
+        <div id="narrative" class="narrative">
+          <div id="narrative-step-pill" class="narrative-step-pill">STEP 1</div>
+          <div class="narrative-text">
+            <h4 id="narrative-title"></h4>
+            <p id="narrative-desc"></p>
+          </div>
+        </div>
+
+        <div class="timeline-block">
+          <div class="timeline-header">
+            <span id="timeline-step-label" class="timeline-step-label"></span>
+            <span id="timeline-pct-label" class="timeline-pct">0%</span>
+          </div>
+          <div id="timeline-track" class="timeline-track" role="slider" aria-label="Simulation timeline — drag to scrub">
+            <div id="timeline-rail" class="timeline-rail">
+              <div id="timeline-fill" class="timeline-fill"></div>
+              <div id="timeline-dividers"></div>
+            </div>
+            <div id="timeline-thumb" class="timeline-thumb"></div>
+          </div>
+          <div id="timeline-markers" class="timeline-markers"></div>
+          <div class="chapters">
+            <span class="chapters-label">Jump to</span>
+            <div id="phase-pills" class="phase-pills" role="group" aria-label="Jump to phase"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dock: sequence/capture tabs + inspector -->
+      <section class="dock">
+        <div class="card dock-card">
+          <div class="card-head">
+            <div class="tabs" role="tablist">
+              <button class="tab-btn active" type="button" role="tab" data-tab="seq" aria-selected="true">
+                <span id="seq-panel-title">Sequence Diagram</span>
+              </button>
+              <button class="tab-btn" type="button" role="tab" data-tab="capture" aria-selected="false">
+                <span id="capture-panel-title">Packet Capture</span>
+              </button>
+            </div>
+            <span class="hint">Click an arrow or row to inspect</span>
+          </div>
+
+          <div id="tab-seq" class="tab-panel" role="tabpanel">
+            <div id="seq-wrap" class="seq-wrap">
+              <svg id="seq-svg" class="seq-svg" viewBox="0 0 584 280" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arr-blue"   viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" /></marker>
+              <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc" /></marker>
+              <marker id="arr-green"  viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" /></marker>
+              <marker id="arr-rose"   viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#fb7185" /></marker>
+              <marker id="arr-teal"   viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#2dd4bf" /></marker>
+              <marker id="arr-amber"  viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" /></marker>
+              <marker id="arr-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa" /></marker>
+              <marker id="arr-red"    viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" /></marker>
+              <marker id="arr-lime"   viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#a3e635" /></marker>
+            </defs>
+                <g id="seq-lifelines"></g>
+                <g id="seq-arrows"></g>
+              </svg>
+            </div>
+          </div>
+
+          <div id="tab-capture" class="tab-panel" role="tabpanel" hidden>
+            <div id="capture-wrap" class="capture-wrap">
+              <table class="capture-table">
+                <thead>
+                  <tr>
+                    <th>#</th><th>Hop</th><th>Proto</th><th>Src IP</th><th>Dst IP</th><th>TTL</th><th>Type</th><th>Info</th>
+                  </tr>
+                </thead>
+                <tbody id="capture-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card dock-card inspector-panel">
+          <div class="card-head">
+            <div class="card-title">Packet Inspector</div>
+            <span id="inspector-frame-badge" class="panel-badge">Frame #1</span>
+          </div>
+          <div class="field-explainer">
+            <span id="explainer-tag" class="explainer-tag">INSPECTOR</span>
+            <div id="explainer-text" class="explainer-text"></div>
+          </div>
+          <div class="inspector-split">
+            <div id="decode-pane" class="decode-pane"></div>
+            <div class="hex-pane">
+              <div id="hex-legend" class="hex-legend"></div>
+              <div id="hex-grid" class="hex-grid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        Built with vanilla JavaScript &amp; SVG · Every frame is assembled byte-by-byte with real checksums ·
+        <a href="https://github.com/BunKoTuT/protocol-explorer" target="_blank" rel="noopener">Source on GitHub</a>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ================= GUIDE / SHORTCUTS MODAL ================= -->
+  <div id="help-modal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <button id="help-close" class="icon-btn sm modal-close" type="button" aria-label="Close">✕</button>
+      <h2 id="help-title">Welcome to <span class="grad">Protocol Explorer</span></h2>
+      <p class="modal-sub">Watch real packets travel through routers, transport protocols, DNS and web caches — down to the individual byte.</p>
+
+      <ol class="howto">
+        <li><b>Pick a scenario</b><span>Choose from the sidebar — router queuing, TCP, UDP, DNS or web caching.</span></li>
+        <li><b>Play or step through</b><span>Press Play, step hop-by-hop, drag the timeline, or jump to a phase.</span></li>
+        <li><b>Inspect any packet</b><span>Click an arrow or capture row, then hover a field to light up its bytes in the hex dump.</span></li>
+      </ol>
+
+      <div class="shortcuts">
+        <div><kbd>Space</kbd><span>Play / pause</span></div>
+        <div><kbd>←</kbd><kbd>→</kbd><span>Step back / forward</span></div>
+        <div><kbd>R</kbd><span>Reset</span></div>
+        <div><kbd>[</kbd><kbd>]</kbd><span>Previous / next scenario</span></div>
+        <div><kbd>F</kbd><span>Fullscreen stage</span></div>
+        <div><kbd>/</kbd><span>Search scenarios</span></div>
+        <div><kbd>?</kbd><span>Toggle this guide</span></div>
+        <div><kbd>Esc</kbd><span>Close</span></div>
+      </div>
+
+      <button id="help-start" class="play-btn wide" type="button">Start exploring →</button>
+    </div>
+  </div>
+
+  <script src="./app.js?v=2"></script>
+</body>
+</html>
