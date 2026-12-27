@@ -8,12 +8,416 @@
   const {
     MACS, IPS,
     buildDnsPayload, buildHttpPayload, buildUdpAppPayload, buildBinaryPayload,
-    buildFrame, buildThreeHopTrip
+    buildFrame, buildArpFrame, buildThreeHopTrip
   } = Wire;
 
     /* =========================================================================
-       2. BUILD ALL 17 PROTOCOLS (ROUTER DATA PLANE, TCP, UDP, DNS, WEB CACHE)
+       2. BUILD ALL 20 PROTOCOLS (L2 LINK, L3 ROUTING, L4 TCP/UDP/TLS, L7 DNS/CACHE)
        ========================================================================= */
+    /* Layer 2 Interactive Lab configuration */
+    const switchConfig = { prelearned: false };
+
+    function buildArpProtocol() {
+      const nodes = [
+        { id: "Host A", role: "192.168.1.42", mac: "AA:BB:CC:11:22:33", x: 112, y: 145, color: "#38bdf8" },
+        { id: "L2 Switch", role: "LAN Bridge", mac: "Ports 1–3", x: 360, y: 145, color: "#c084fc", isSwitch: true },
+        { id: "Host B", role: "192.168.1.20", mac: "AA:BB:CC:22:33:44", x: 610, y: 68, color: "#94a3b8" },
+        { id: "Gateway", role: "192.168.1.1", mac: "DE:AD:BE:EF:00:01", x: 610, y: 222, color: "#fbbf24" }
+      ];
+      const edges = [
+        { u: "Host A", v: "L2 Switch", port: "P1" },
+        { u: "L2 Switch", v: "Host B", port: "P2" },
+        { u: "L2 Switch", v: "Gateway", port: "P3" }
+      ];
+      const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+
+      const stepsData = [
+        {
+          from: "Host A", to: "L2 Switch", fromCol: 0, toCol: 1,
+          arpTable: [],
+          banner: "ARP CACHE MISS: Who has 192.168.1.1?",
+          frame: buildArpFrame({
+            id: 1, phase: 0, phaseColor: "#f472b6", markerId: "arr-rose", flagClass: "flag-dns",
+            hopLabel: "Host A → Switch (Bcast)", fromCol: 0, toCol: 1,
+            ethSrcMac: MACS.CLIENT, ethDstMac: MACS.BROADCAST, opcode: 1,
+            senderMac: MACS.CLIENT, senderIp: IPS.CLIENT, targetMac: MACS.ZERO, targetIp: IPS.GATEWAY,
+            badgeText: "ARP REQ", pillText: "ARP REQ (FF:FF:FF...)",
+            info: "Who has 192.168.1.1? Tell 192.168.1.42 (Broadcast)",
+            title: "Step 1 (ARP Request Broadcast) · Host A → L2 Switch (EtherType 0x0806)",
+            desc: "Host A needs Gateway 192.168.1.1's MAC address, but its ARP Cache is empty! It wraps a 28-byte RFC 826 ARP Request inside an Ethernet Broadcast frame (Dst MAC = FF:FF:FF:FF:FF:FF)."
+          })
+        },
+        {
+          from: "L2 Switch", to: "Host B", fromCol: 1, toCol: 2,
+          arpTable: [],
+          banner: "Host B ignores (192.168.1.1 ≠ 192.168.1.20)",
+          frame: buildArpFrame({
+            id: 2, phase: 0, phaseColor: "#94a3b8", markerId: "arr-rose", flagClass: "flag-drop",
+            hopLabel: "Switch → Host B (Ignore)", fromCol: 1, toCol: 2,
+            ethSrcMac: MACS.CLIENT, ethDstMac: MACS.BROADCAST, opcode: 1,
+            senderMac: MACS.CLIENT, senderIp: IPS.CLIENT, targetMac: MACS.ZERO, targetIp: IPS.GATEWAY,
+            badgeText: "FLOOD (IGN)", pillText: "BCAST → Host B (Ignore)",
+            info: "Flooded to Port 2 · Host B checks Target IP → Silent Ignore",
+            title: "Step 2 (Switch Broadcast Flood) · Host B Receives & Silently Ignores",
+            desc: "Because Dst MAC is Broadcast (FF:FF:FF:FF:FF:FF), the L2 Switch floods the frame out all other ports. Host B inspects Target IP (192.168.1.1 ≠ 192.168.1.20) and discards it."
+          })
+        },
+        {
+          from: "L2 Switch", to: "Gateway", fromCol: 1, toCol: 3,
+          arpTable: [{ ip: "192.168.1.42", mac: "AA:BB:CC:11:22:33", owner: "Gateway Cache", state: "LEARNED" }],
+          banner: "MATCH! Gateway 192.168.1.1 prepares Unicast Reply",
+          frame: buildArpFrame({
+            id: 3, phase: 0, phaseColor: "#fbbf24", markerId: "arr-amber", flagClass: "flag-origin",
+            hopLabel: "Switch → Gateway (Match!)", fromCol: 1, toCol: 3,
+            ethSrcMac: MACS.CLIENT, ethDstMac: MACS.BROADCAST, opcode: 1,
+            senderMac: MACS.CLIENT, senderIp: IPS.CLIENT, targetMac: MACS.ZERO, targetIp: IPS.GATEWAY,
+            badgeText: "TARGET MATCH", pillText: "MATCH! 192.168.1.1",
+            info: "Gateway matches Target IP 192.168.1.1 & caches Host A's MAC",
+            title: "Step 3 (Target Match) · Gateway Recognizes Its IP & Caches Host A",
+            desc: "Gateway receives the flooded ARP Request, matches Target IP 192.168.1.1, opportunistically caches Host A's IP→MAC mapping, and builds a Unicast ARP Reply."
+          })
+        },
+        {
+          from: "Gateway", to: "Host A", fromCol: 3, toCol: 0,
+          arpTable: [{ ip: "192.168.1.1", mac: "DE:AD:BE:EF:00:01", owner: "Host A Cache", state: "DYNAMIC" }],
+          banner: "UNICAST REPLY: 192.168.1.1 is at DE:AD:BE:EF:00:01",
+          frame: buildArpFrame({
+            id: 4, phase: 1, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack",
+            hopLabel: "Gateway → Host A (Unicast)", fromCol: 3, toCol: 0,
+            ethSrcMac: MACS.ROUTER_LAN, ethDstMac: MACS.CLIENT, opcode: 2,
+            senderMac: MACS.ROUTER_LAN, senderIp: IPS.GATEWAY, targetMac: MACS.CLIENT, targetIp: IPS.CLIENT,
+            badgeText: "ARP REPLY", pillText: "ARP REPLY (Unicast)",
+            info: "192.168.1.1 is at DE:AD:BE:EF:00:01 (Opcode=2, Unicast)",
+            title: "Step 4 (Unicast ARP Reply) · Gateway → Host A (Opcode = 2)",
+            desc: "Gateway replies directly to Host A's unicast MAC (AA:BB:CC:11:22:33) with Opcode=2 and its hardware address DE:AD:BE:EF:00:01. Host A stores this in its ARP Cache!"
+          })
+        },
+        {
+          from: "Host A", to: "Gateway", fromCol: 0, toCol: 3,
+          arpTable: [{ ip: "192.168.1.1", mac: "DE:AD:BE:EF:00:01", owner: "Host A Cache", state: "CACHE HIT ✓" }],
+          banner: "ARP RESOLVED! Queued IPv4 packet sent with Dst MAC",
+          frame: buildFrame({
+            id: 5, phase: 2, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "IPv4/UDP",
+            hopLabel: "Host A → Gateway (IPv4)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 3,
+            srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
+            l4: "udp", srcPort: 54000, dstPort: 53, ipId: 0x2201, ttl: 64,
+            badgeText: "IPv4 SENT", pillText: "IPv4 (Dst MAC Known!)",
+            info: "EtherType 0x0800 · Dst MAC DE:AD:BE:EF:00:01 (ARP Cache HIT)",
+            l7: buildUdpAppPayload([{ name: "Queued Data", value: "Outbound IPv4 Datagram", raw: "IPv4:NEXT-HOP-OK", desc: "Now that Host A knows the Gateway's MAC, it transmits its queued L3 packet with EtherType 0x0800." }], "Outbound IPv4 Payload"),
+            title: "Step 5 (ARP Cache Hit) · Host A Transmits Queued IPv4 Frame to Gateway",
+            desc: "With 192.168.1.1 → DE:AD:BE:EF:00:01 cached, Host A immediately encapsulates its outbound IPv4 packet (EtherType 0x0800) with the Gateway's MAC and sends it on the wire!"
+          })
+        }
+      ];
+
+      const hops = stepsData.map(s => {
+        s.frame.l2Step = { from: s.from, to: s.to, arpTable: s.arpTable, banner: s.banner };
+        s.frame.rtFromPt = { x: byId[s.from].x, y: byId[s.from].y };
+        s.frame.rtToPt = { x: byId[s.to].x, y: byId[s.to].y };
+        return s.frame;
+      });
+
+      return {
+        id: "l2-arp",
+        topology: "l2-lan",
+        l2Mode: "arp",
+        l2Data: { nodes, edges },
+        seqCols: [
+          { label: "Host A", x: 70, color: "#38bdf8" },
+          { label: "L2 Switch", x: 215, color: "#c084fc" },
+          { label: "Host B", x: 360, color: "#94a3b8" },
+          { label: "Gateway", x: 505, color: "#fbbf24" }
+        ],
+        subtitle: "Layer 2 (Link) · RFC 826 ARP (EtherType 0x0806) · Broadcast Request → Unicast Reply → ARP Cache",
+        topoTitle: "ARP (Address Resolution Protocol) — Resolving Gateway IP 192.168.1.1 to MAC",
+        dimmedNodes: [],
+        phases: [
+          { label: "1. ARP Broadcast (1–3)", startHop: 0, color: "#f472b6" },
+          { label: "2. Unicast Reply (4)", startHop: 3, color: "#34d399" },
+          { label: "3. IPv4 Sent (5)", startHop: 4, color: "#38bdf8" }
+        ],
+        hops
+      };
+    }
+
+    function buildDhcpProtocol() {
+      const nodes = [
+        { id: "New Client", role: "No IP Yet", mac: "AA:BB:CC:11:22:33", x: 118, y: 145, color: "#38bdf8" },
+        { id: "L2 Switch", role: "LAN Bridge", mac: "Broadcast Domain", x: 365, y: 145, color: "#c084fc", isSwitch: true },
+        { id: "DHCP Server", role: "192.168.1.1", mac: "DE:AD:BE:EF:00:01", x: 610, y: 145, color: "#34d399" }
+      ];
+      const edges = [
+        { u: "New Client", v: "L2 Switch", port: "P1" },
+        { u: "L2 Switch", v: "DHCP Server", port: "P2" }
+      ];
+      const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+
+      const dora = [
+        {
+          id: 1, phase: 0, color: "#38bdf8", marker: "arr-blue", flag: "flag-syn",
+          from: "New Client", to: "DHCP Server", fromCol: 0, toCol: 2,
+          srcMac: MACS.CLIENT, dstMac: MACS.BROADCAST, srcIp: IPS.ZERO, dstIp: IPS.BROADCAST,
+          srcPort: 68, dstPort: 67,
+          badge: "1. DISCOVER", pill: "DHCP DISCOVER (Bcast)",
+          info: "0.0.0.0:68 → 255.255.255.255:67 [DHCP DISCOVER]",
+          lease: { state: "SELECTING", ip: "0.0.0.0 (Unassigned)", mask: "—", gw: "—", dns: "—", ttl: "—" },
+          payload: [
+            { name: "DHCP Message", value: "DISCOVER (Type 1) · xid=0x3903F326", raw: "DHCP:DISCOVER XID=3903 ", desc: "Client has no IP yet (0.0.0.0) and broadcasts on 255.255.255.255:67 to locate any DHCP server." },
+            { name: "Client MAC", value: "AA:BB:CC:11:22:33 (chaddr)", raw: "CHADDR=AABBCC112233", desc: "Identifies the client NIC so the DHCP server knows who to offer an IP lease to." }
+          ],
+          title: "D — Step 1 (DHCP DISCOVER) · Client Broadcasts 0.0.0.0 → 255.255.255.255 (UDP 68→67)",
+          desc: "A newly connected laptop has no IP address (0.0.0.0). It broadcasts a DHCP DISCOVER datagram over UDP port 68 → 67 to 255.255.255.255 asking: 'Is there a DHCP server on this LAN?'"
+        },
+        {
+          id: 2, phase: 1, color: "#c084fc", marker: "arr-purple", flag: "flag-synack",
+          from: "DHCP Server", to: "New Client", fromCol: 2, toCol: 0,
+          srcMac: MACS.ROUTER_LAN, dstMac: MACS.BROADCAST, srcIp: IPS.GATEWAY, dstIp: IPS.BROADCAST,
+          srcPort: 67, dstPort: 68,
+          badge: "2. OFFER", pill: "DHCP OFFER (192.168.1.42)",
+          info: "192.168.1.1:67 → 255.255.255.255:68 [OFFER 192.168.1.42]",
+          lease: { state: "OFFERED", ip: "192.168.1.42 (Offered)", mask: "255.255.255.0", gw: "192.168.1.1", dns: "192.168.1.53", ttl: "86400s (Offer)" },
+          payload: [
+            { name: "DHCP Message", value: "OFFER (Type 2) · yiaddr=192.168.1.42", raw: "DHCP:OFFER IP=192.168.1.42 ", desc: "Server proposes available IPv4 address 192.168.1.42 from its address pool." },
+            { name: "Network Options", value: "Mask /24 · GW 192.168.1.1 · DNS 192.168.1.53", raw: "GW=1.1 DNS=1.53 T=86400", desc: "Bundled DHCP options providing subnet mask, default gateway, local DNS server, and 24h lease time." }
+          ],
+          title: "O — Step 2 (DHCP OFFER) · Server Offers 192.168.1.42 + Subnet, Gateway & DNS",
+          desc: "The DHCP server (192.168.1.1) reserves an available IP (192.168.1.42) and responds with a DHCP OFFER containing the subnet mask (/24), default gateway, DNS server, and lease duration (86,400s)."
+        },
+        {
+          id: 3, phase: 2, color: "#fbbf24", marker: "arr-amber", flag: "flag-origin",
+          from: "New Client", to: "DHCP Server", fromCol: 0, toCol: 2,
+          srcMac: MACS.CLIENT, dstMac: MACS.BROADCAST, srcIp: IPS.ZERO, dstIp: IPS.BROADCAST,
+          srcPort: 68, dstPort: 67,
+          badge: "3. REQUEST", pill: "DHCP REQUEST (Accept)",
+          info: "0.0.0.0:68 → 255.255.255.255:67 [REQUEST 192.168.1.42]",
+          lease: { state: "REQUESTING", ip: "192.168.1.42 (Pending)", mask: "255.255.255.0", gw: "192.168.1.1", dns: "192.168.1.53", ttl: "Confirming..." },
+          payload: [
+            { name: "DHCP Message", value: "REQUEST (Type 3) · ServerID=192.168.1.1", raw: "DHCP:REQUEST IP=192.168.1.42 ", desc: "Broadcasts acceptance of 192.168.1.42 from Server 192.168.1.1 (so any other DHCP servers can reclaim their offers)." },
+            { name: "Requested IP", value: "192.168.1.42 (Option 50)", raw: "OPT50=192.168.1.42", desc: "Formally requests commit of the offered lease." }
+          ],
+          title: "R — Step 3 (DHCP REQUEST) · Client Broadcasts Acceptance of 192.168.1.42",
+          desc: "Client broadcasts a DHCP REQUEST specifying Server ID 192.168.1.1 and Requested IP 192.168.1.42. Broadcasting lets any other DHCP servers on the LAN know their offers were declined."
+        },
+        {
+          id: 4, phase: 3, color: "#34d399", marker: "arr-green", flag: "flag-ack",
+          from: "DHCP Server", to: "New Client", fromCol: 2, toCol: 0,
+          srcMac: MACS.ROUTER_LAN, dstMac: MACS.CLIENT, srcIp: IPS.GATEWAY, dstIp: IPS.CLIENT,
+          srcPort: 67, dstPort: 68,
+          badge: "4. ACK (BOUND)", pill: "DHCP ACK · BOUND ✓",
+          info: "192.168.1.1:67 → 192.168.1.42:68 [DHCP ACK · Lease 86400s]",
+          lease: { state: "BOUND ✓", ip: "192.168.1.42 /24", mask: "255.255.255.0", gw: "192.168.1.1", dns: "192.168.1.53", ttl: "86,400 s (24h)" },
+          payload: [
+            { name: "DHCP Message", value: "ACK (Type 5) · Lease Committed!", raw: "DHCP:ACK BOUND=192.168.1.42 ", desc: "Server commits 192.168.1.42 to Client's MAC for 86,400 seconds." },
+            { name: "Bound Config", value: "IP 192.168.1.42/24 · GW 192.168.1.1 · DNS 192.168.1.53", raw: "LEASE=86400S OK", desc: "Client configures its OS network interface and is now fully online!" }
+          ],
+          title: "A — Step 4 (DHCP ACK) · Lease Committed — Client Interface Configured & Online!",
+          desc: "DHCP Server sends DHCP ACK committing the 24-hour lease. The client binds 192.168.1.42/24, installs default route 192.168.1.1, configures DNS 192.168.1.53, and is ready for Internet traffic!"
+        }
+      ];
+
+      const hops = dora.map(s => {
+        const frame = buildFrame({
+          id: s.id, phase: s.phase, phaseColor: s.color, markerId: s.marker, flagClass: s.flag,
+          protoLabel: "DHCP", hopLabel: `${s.from} → ${s.to}`,
+          linkIndex: 0, dir: "fwd", fromCol: s.fromCol, toCol: s.toCol,
+          srcMac: s.srcMac, dstMac: s.dstMac, srcIp: s.srcIp, dstIp: s.dstIp,
+          l4: "udp", srcPort: s.srcPort, dstPort: s.dstPort, ipId: 0x2300 + s.id, ttl: 64,
+          badgeText: s.badge, pillText: s.pill, info: s.info,
+          l7: buildUdpAppPayload(s.payload, `DHCP (BOOTP · UDP ${s.srcPort}→${s.dstPort})`),
+          title: s.title, desc: s.desc
+        });
+        frame.l2Step = { from: s.from, to: s.to, lease: s.lease };
+        frame.rtFromPt = { x: byId[s.from].x, y: byId[s.from].y };
+        frame.rtToPt = { x: byId[s.to].x, y: byId[s.to].y };
+        return frame;
+      });
+
+      return {
+        id: "l2-dhcp",
+        topology: "l2-lan",
+        l2Mode: "dhcp",
+        l2Data: { nodes, edges },
+        seqCols: [
+          { label: "New Client", x: 110, color: "#38bdf8" },
+          { label: "L2 Switch", x: 292, color: "#c084fc" },
+          { label: "DHCP Server", x: 474, color: "#34d399" }
+        ],
+        subtitle: "Layer 2 / Bootstrapping · DHCP DORA (UDP 68 ↔ 67) · Discover → Offer → Request → ACK",
+        topoTitle: "DHCP DORA Lease — Dynamic IP, Subnet Mask, Default Gateway & DNS Assignment",
+        dimmedNodes: [],
+        phases: [
+          { label: "1. Discover", startHop: 0, color: "#38bdf8" },
+          { label: "2. Offer", startHop: 1, color: "#c084fc" },
+          { label: "3. Request", startHop: 2, color: "#fbbf24" },
+          { label: "4. ACK (Bound)", startHop: 3, color: "#34d399" }
+        ],
+        hops
+      };
+    }
+
+    function buildSwitchLearningProtocol(cfg = switchConfig) {
+      const warm = !!(cfg && cfg.prelearned);
+      const nodes = [
+        { id: "Host A", role: "Port 1 · ..:11:22:33", mac: "AA:BB:CC:11:22:33", x: 112, y: 145, color: "#38bdf8" },
+        { id: "L2 Switch", role: "Self-Learning", mac: "3-Port Bridge", x: 365, y: 145, color: "#c084fc", isSwitch: true },
+        { id: "Host B", role: "Port 2 · ..:22:33:44", mac: "AA:BB:CC:22:33:44", x: 610, y: 68, color: "#fbbf24" },
+        { id: "Host C", role: "Port 3 · ..:33:44:55", mac: "AA:BB:CC:33:44:55", x: 610, y: 222, color: "#34d399" }
+      ];
+      const edges = [
+        { u: "Host A", v: "L2 Switch", port: "Port 1" },
+        { u: "L2 Switch", v: "Host B", port: "Port 2" },
+        { u: "L2 Switch", v: "Host C", port: "Port 3" }
+      ];
+      const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+
+      const entryA = { mac: "AA:BB:CC:11:22:33", host: "Host A", port: "Port 1", ttl: "300s" };
+      const entryC = { mac: "AA:BB:CC:33:44:55", host: "Host C", port: "Port 3", ttl: "300s" };
+
+      const rawSteps = warm ? [
+        {
+          from: "Host A", to: "L2 Switch", fromCol: 0, toCol: 1,
+          srcMac: MACS.CLIENT, dstMac: MACS.HOST_C, srcIp: IPS.CLIENT, dstIp: IPS.HOST_C,
+          macTable: [entryA, entryC], action: "LOOKUP HIT: Port 3 (Unicast!)",
+          phase: 0, color: "#38bdf8", marker: "arr-blue", flag: "flag-syn",
+          badge: "A → SW (HIT)", pill: "A → C (Table Warm)",
+          info: "Src AA:..:33 → Dst AA:..:55 · Switch table HIT (Port 3)!",
+          title: "Step 1 (Warm MAC Table) · Host A Sends Frame to Host C",
+          desc: "Because the Switch already knows Host C's MAC (AA:BB:CC:33:44:55) lives on Port 3, NO flooding is needed!"
+        },
+        {
+          from: "L2 Switch", to: "Host C", fromCol: 1, toCol: 3,
+          srcMac: MACS.CLIENT, dstMac: MACS.HOST_C, srcIp: IPS.CLIENT, dstIp: IPS.HOST_C,
+          macTable: [entryA, entryC], action: "UNICAST → Port 3 ONLY (Host B Isolated!)",
+          phase: 0, color: "#34d399", marker: "arr-green", flag: "flag-ack",
+          badge: "UNICAST P3", pill: "SW → Host C (Port 3)",
+          info: "Forwarded ONLY out Port 3 · Host B on Port 2 sees 0 frames!",
+          title: "Step 2 (Direct Unicast) · Switch Forwards Exclusively to Port 3 (Host C)",
+          desc: "Switch sends the frame ONLY out Port 3. Host B (Port 2) stays completely quiet — isolating traffic and multiplying LAN bandwidth!"
+        },
+        {
+          from: "Host C", to: "L2 Switch", fromCol: 3, toCol: 1,
+          srcMac: MACS.HOST_C, dstMac: MACS.CLIENT, srcIp: IPS.HOST_C, dstIp: IPS.CLIENT,
+          macTable: [entryA, entryC], action: "LOOKUP HIT: Port 1 (Unicast!)",
+          phase: 1, color: "#34d399", marker: "arr-green", flag: "flag-ack",
+          badge: "C → SW (HIT)", pill: "C → A Reply",
+          info: "Src AA:..:55 → Dst AA:..:33 · Switch table HIT (Port 1)",
+          title: "Step 3 (Reply) · Host C Sends Unicast Reply to Host A",
+          desc: "Host C replies to Host A. Switch looks up AA:BB:CC:11:22:33 → immediate Port 1 hit."
+        },
+        {
+          from: "L2 Switch", to: "Host A", fromCol: 1, toCol: 0,
+          srcMac: MACS.HOST_C, dstMac: MACS.CLIENT, srcIp: IPS.HOST_C, dstIp: IPS.CLIENT,
+          macTable: [entryA, entryC], action: "UNICAST → Port 1 ONLY (Zero Flooding!)",
+          phase: 1, color: "#38bdf8", marker: "arr-blue", flag: "flag-syn",
+          badge: "UNICAST P1", pill: "SW → Host A (Port 1)",
+          info: "Zero flooding! Full-duplex switched delivery complete",
+          title: "Step 4 (Complete) · Switch Forwards Reply Exclusively to Port 1 (Host A)",
+          desc: "With a warm MAC table, 100% of frames are forwarded via targeted unicast — zero unnecessary broadcast/flooding!"
+        }
+      ] : [
+        {
+          from: "Host A", to: "L2 Switch", fromCol: 0, toCol: 1,
+          srcMac: MACS.CLIENT, dstMac: MACS.HOST_C, srcIp: IPS.CLIENT, dstIp: IPS.HOST_C,
+          macTable: [{ ...entryA, isNew: true }], action: "LEARNED: Host A = Port 1 · Dst C UNKNOWN!",
+          phase: 0, color: "#38bdf8", marker: "arr-blue", flag: "flag-syn",
+          badge: "LEARN P1", pill: "A → SW (Learn P1)",
+          info: "Switch learns AA:..:33 → Port 1; Dst AA:..:55 unknown → FLOOD!",
+          title: "Step 1 (Self-Learning) · Switch Learns Host A on Port 1, Misses Host C",
+          desc: "MAC Table starts EMPTY! When Host A's frame arrives on Port 1, the Switch records (AA:BB:CC:11:22:33 → Port 1). Because Dst MAC (Host C) is unknown, the Switch must FLOOD all other ports!"
+        },
+        {
+          from: "L2 Switch", to: "Host B", fromCol: 1, toCol: 2,
+          srcMac: MACS.CLIENT, dstMac: MACS.HOST_C, srcIp: IPS.CLIENT, dstIp: IPS.HOST_C,
+          macTable: [entryA], action: "FLOOD → Port 2 (Host B drops: wrong MAC)",
+          phase: 0, color: "#fbbf24", marker: "arr-amber", flag: "flag-origin",
+          badge: "FLOOD P2", pill: "FLOOD → Host B (Drop)",
+          info: "Unknown Unicast Flood to Port 2 · Host B NIC drops frame",
+          title: "Step 2 (Unknown Unicast Flood 1/2) · Flooded to Port 2 (Host B Drops)",
+          desc: "Switch floods the unknown-destination frame to Port 2. Host B's NIC sees Dst MAC ≠ its own MAC and silently discards the frame."
+        },
+        {
+          from: "L2 Switch", to: "Host C", fromCol: 1, toCol: 3,
+          srcMac: MACS.CLIENT, dstMac: MACS.HOST_C, srcIp: IPS.CLIENT, dstIp: IPS.HOST_C,
+          macTable: [entryA], action: "FLOOD → Port 3 (Host C accepts!)",
+          phase: 0, color: "#fbbf24", marker: "arr-amber", flag: "flag-origin",
+          badge: "FLOOD P3", pill: "FLOOD → Host C (OK)",
+          info: "Unknown Unicast Flood to Port 3 · Host C accepts frame!",
+          title: "Step 3 (Unknown Unicast Flood 2/2) · Flooded to Port 3 (Host C Receives)",
+          desc: "Simultaneously flooded to Port 3, Host C recognizes its own MAC address (AA:BB:CC:33:44:55) and accepts the frame!"
+        },
+        {
+          from: "Host C", to: "L2 Switch", fromCol: 3, toCol: 1,
+          srcMac: MACS.HOST_C, dstMac: MACS.CLIENT, srcIp: IPS.HOST_C, dstIp: IPS.CLIENT,
+          macTable: [entryA, { ...entryC, isNew: true }], action: "LEARNED: Host C = Port 3 · Dst A HIT (Port 1)!",
+          phase: 1, color: "#c084fc", marker: "arr-purple", flag: "flag-synack",
+          badge: "LEARN P3", pill: "C → SW (Learn P3)",
+          info: "Switch learns AA:..:55 → Port 3; Dst AA:..:33 HIT (Port 1)!",
+          title: "Step 4 (Learn Host C + Table Hit!) · Switch Learns Port 3 & Finds Port 1",
+          desc: "Host C replies to Host A on Port 3. The Switch records (AA:BB:CC:33:44:55 → Port 3), looks up Dst MAC (Host A), and gets a CACHE HIT → Port 1!"
+        },
+        {
+          from: "L2 Switch", to: "Host A", fromCol: 1, toCol: 0,
+          srcMac: MACS.HOST_C, dstMac: MACS.CLIENT, srcIp: IPS.HOST_C, dstIp: IPS.CLIENT,
+          macTable: [entryA, entryC], action: "UNICAST → Port 1 ONLY (No Flood to Host B!)",
+          phase: 1, color: "#34d399", marker: "arr-green", flag: "flag-ack",
+          badge: "UNICAST P1", pill: "UNICAST → Host A ✓",
+          info: "Direct Unicast out Port 1 · Host B is NOT flooded!",
+          title: "Step 5 (Targeted Unicast!) · Reply Sent ONLY to Port 1 — Host B Untouched",
+          desc: "Because Host A was already learned in Step 1, the Switch forwards Host C's reply ONLY out Port 1! Host B never sees it — proving how self-learning switches eliminate unnecessary flooding."
+        }
+      ];
+
+      const hops = rawSteps.map((s, i) => {
+        const frame = buildFrame({
+          id: i + 1, phase: s.phase, phaseColor: s.color, markerId: s.marker, flagClass: s.flag,
+          protoLabel: "ETH/SW", hopLabel: `${s.from} → ${s.to}`,
+          linkIndex: 0, dir: "fwd", fromCol: s.fromCol, toCol: s.toCol,
+          srcMac: s.srcMac, dstMac: s.dstMac, srcIp: s.srcIp, dstIp: s.dstIp,
+          l4: "udp", srcPort: 55000, dstPort: 55001, ipId: 0x2400 + i, ttl: 64,
+          badgeText: s.badge, pillText: s.pill, info: s.info,
+          l7: buildUdpAppPayload([
+            { name: "Switch Action", value: s.action, raw: `SW:${s.badge} `, desc: s.desc },
+            { name: "MAC Entries", value: `${s.macTable.length} learned`, raw: `ENTRIES=${s.macTable.length}`, desc: "Number of active MAC-to-Port entries currently stored in the Switch forwarding table." }
+          ], `L2 Switched Ethernet Frame — Step ${i + 1}`),
+          title: s.title, desc: s.desc
+        });
+        frame.l2Step = { from: s.from, to: s.to, macTable: s.macTable, action: s.action };
+        frame.rtFromPt = { x: byId[s.from].x, y: byId[s.from].y };
+        frame.rtToPt = { x: byId[s.to].x, y: byId[s.to].y };
+        return frame;
+      });
+
+      return {
+        id: "l2-switch-learning",
+        topology: "l2-lan",
+        l2Mode: "switch",
+        l2Data: { nodes, edges, warm },
+        seqCols: [
+          { label: "Host A", x: 70, color: "#38bdf8" },
+          { label: "L2 Switch", x: 215, color: "#c084fc" },
+          { label: "Host B", x: 360, color: "#fbbf24" },
+          { label: "Host C", x: 505, color: "#34d399" }
+        ],
+        subtitle: warm
+          ? "Layer 2 (Link) · Switch Self-Learning · Warm MAC Table (Direct Unicast, 0 Floods)"
+          : "Layer 2 (Link) · Switch Self-Learning · Cold Start (Learn Src MAC → Flood Unknown → Unicast)",
+        topoTitle: warm
+          ? "Ethernet Switch Self-Learning — Warm MAC Table (100% Targeted Unicast)"
+          : "Ethernet Switch Self-Learning — Empty Table → Learn Port 1 → Flood → Learn Port 3 → Unicast",
+        dimmedNodes: [],
+        phases: warm
+          ? [
+              { label: "1. A → C Unicast (1–2)", startHop: 0, color: "#38bdf8" },
+              { label: "2. C → A Unicast (3–4)", startHop: 2, color: "#34d399" }
+            ]
+          : [
+              { label: "1. Learn & Flood (1–3)", startHop: 0, color: "#fbbf24" },
+              { label: "2. Learn & Unicast (4–5)", startHop: 3, color: "#34d399" }
+            ],
+        hops
+      };
+    }
+
     /* L3 Control Plane Interactive Lab configurations */
     const ospfConfig = { source: "u", preset: "classic" };
     const ripConfig  = { poisonedReverse: false };
@@ -1548,6 +1952,9 @@
 
     function createAllProtocols() {
       return {
+        "l2-arp": buildArpProtocol(),
+        "l2-dhcp": buildDhcpProtocol(),
+        "l2-switch-learning": buildSwitchLearningProtocol(switchConfig),
         "l3-ospf-ls": buildOspfProtocol(ospfConfig),
         "l3-rip-dv": buildRipProtocol(ripConfig),
         "l3-bgp-path": buildBgpProtocol(bgpConfig),
@@ -1569,7 +1976,8 @@
     }
 
     const api = {
-      ospfConfig, ripConfig, bgpConfig, ccConfig,
+      switchConfig, ospfConfig, ripConfig, bgpConfig, ccConfig,
+      buildArpProtocol, buildDhcpProtocol, buildSwitchLearningProtocol,
       buildOspfProtocol, buildRipProtocol, buildBgpProtocol,
       buildTcpCongestionProtocol, buildTcpHandshakeProtocol,
       buildTcpTeardownProtocol, buildTcpRetransmitProtocol, buildTls13HandshakeProtocol,

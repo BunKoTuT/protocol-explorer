@@ -5,7 +5,7 @@
 ![Vanilla JS](https://img.shields.io/badge/stack-Vanilla%20JS%20%2B%20SVG-818cf8)
 ![No dependencies](https://img.shields.io/badge/dependencies-0-34d399)
 
-**An interactive, byte-accurate visualizer & lab for computer-networking protocols.** Experiment with L3 Control Plane routing (OSPF, RIP, BGP), live TCP Congestion Control (Tahoe vs Reno), real hex bit-flips, Wireshark `.pcap` export, DNS, and Web Caching.
+**An interactive, byte-accurate visualizer & lab spanning the full OSI stack (L2 → L3 → L4/TLS 1.3 → L7).** Experiment with ARP/DHCP/Switch Learning, OSPF/RIP/BGP routing, live TCP Congestion Control (Tahoe vs Reno), real hex bit-flips, Wireshark `.pcap` export, DNS, and Web Caching.
 
 👉 **Live demo:** https://bunkotut.github.io/protocol-explorer/
 
@@ -13,7 +13,11 @@
 
 ## ✨ Features
 
-- **17 interactive scenarios** across Network Control Plane (L3), Transport & Security (L4/TLS 1.3), and Application (L7) layers in a searchable sidebar
+- **20 interactive scenarios** across the full stack — Link (L2), Network Control Plane (L3), Transport & TLS 1.3 (L4), and Application (L7) — in a searchable sidebar
+- **Layer 2 (Link) LAN & Bootstrapping:**
+  - **ARP (RFC 826 · EtherType `0x0806`):** authentic 42-byte broadcast Request → unicast Reply → live ARP Cache Table
+  - **DHCP DORA (UDP 68 ↔ 67):** Discover → Offer → Request → ACK with live client interface lease binding
+  - **Switch Self-Learning (Interactive):** toggle **Cold Start (Empty Table → Learn & Flood)** vs **Warm Table (Direct Unicast · 0 Floods)** with a live Switch MAC Forwarding Table
 - **Interactive L3 Routing Control Plane Labs:**
   - **OSPF Link-State (Dijkstra SPF):** choose any source router (`u..z`) or simulate link congestion / link failure (`(x,y)=12`, `(u,x)` down) and watch the SPT & Forwarding Table recompute live
   - **RIP Distance-Vector (Bellman-Ford):** toggle **Standard RIP (Count-to-Infinity routing loop!)** vs **Poisoned Reverse (instant 3-step convergence)** over real UDP/520 updates
@@ -29,6 +33,7 @@
 
 | Layer | Topic | Scenarios |
 |---|---|---|
+| **L2 Link Layer** | LAN & Bootstrapping | **ARP Resolution (RFC 826 · `0x0806`)** · **DHCP DORA Lease (`68↔67`)** · **Switch Self-Learning MAC Table (Interactive)** |
 | **L3 Control Plane** | Routing Algorithms | **OSPF Link-State & Dijkstra SPF (Interactive)** · **RIP Distance-Vector & Poisoned Reverse (Interactive)** · **BGP Path-Vector & Policy (Interactive)** |
 | **L4 Transport & TLS** | TCP, TLS 1.3 & UDP | **TCP Congestion Control Lab (Tahoe vs Reno · Interactive)** · TCP 3-Way Handshake · **TCP 4-Way Teardown (`FIN` / `TIME_WAIT`)** · TCP Loss & Retransmission · **TLS 1.3 Handshake (1-RTT · X25519)** · UDP Datagram Exchange · UDP Best-Effort Stream (Loss) · **UDP Checksum Bit-Flip Lab** |
 | **L7 DNS** | Name Resolution | Iterated Query · Recursive Query (Host → Local → Root → TLD → Authoritative) |
@@ -54,9 +59,9 @@ protocol-explorer/
 │   ├── wire.js            # Ethernet/IPv4/TCP/UDP/DNS/HTTP binary encoders & RFC 1071 checksums
 │   ├── pcap.js            # zero-dependency standard libpcap (.pcap) binary encoder (Wireshark)
 │   ├── routing.js         # L3 Control Plane algorithms: OSPF Dijkstra, RIP Poisoned Reverse, BGP
-│   └── scenarios.js       # all 17 protocol scenarios & interactive lab builders
+│   └── scenarios.js       # all 20 protocol scenarios & interactive lab builders (L2 → L7)
 ├── tests/
-│   ├── test_wire.js       # RFC 1071 checksum, DNS encoding, bit-flip & all-17-scenario frame sweep
+│   ├── test_wire.js       # RFC 826 ARP, RFC 1071 checksum, DNS, bit-flip & all-20-scenario sweep
 │   ├── test_pcap.js       # PCAP global/packet header, microsecond rollover & end-to-end tests
 │   └── test_routing.js    # OSPF SPF, RIP Count-to-Infinity vs Poisoned Reverse & BGP policy tests
 └── .github/workflows/ci.yml

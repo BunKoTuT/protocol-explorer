@@ -21,7 +21,12 @@
       NYU_DNS:     [0x02, 0x12, 0x2a, 0x00, 0x01, 0x53],
       ROOT_DNS:    [0x02, 0x41, 0x00, 0x04, 0x00, 0x53],
       TLD_DNS:     [0x02, 0x05, 0x06, 0x30, 0x00, 0x53],
-      AUTH_DNS:    [0x02, 0x11, 0x92, 0x40, 0x01, 0x53]
+      AUTH_DNS:    [0x02, 0x11, 0x92, 0x40, 0x01, 0x53],
+      // Layer 2 LAN MACs
+      BROADCAST:   [0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+      ZERO:        [0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+      HOST_B:      [0xaa, 0xbb, 0xcc, 0x22, 0x33, 0x44],
+      HOST_C:      [0xaa, 0xbb, 0xcc, 0x33, 0x44, 0x55]
     };
 
     const IPS = {
@@ -38,7 +43,13 @@
       ROOT_DNS:    [198, 41, 0, 4],
       TLD_DNS:     [192, 5, 6, 30],
       AUTH_DNS:    [128, 119, 240, 1],
-      GAIA_IP:     [128, 119, 245, 12]
+      GAIA_IP:     [128, 119, 245, 12],
+      // Layer 2 LAN & DHCP IPs
+      GATEWAY:     [192, 168, 1, 1],
+      HOST_B:      [192, 168, 1, 20],
+      HOST_C:      [192, 168, 1, 30],
+      ZERO:        [0, 0, 0, 0],
+      BROADCAST:   [255, 255, 255, 255]
     };
 
     const u16Bytes = v => [(v >>> 8) & 0xff, v & 0xff];
@@ -546,12 +557,67 @@
     }
 
 
+    /** RFC 826 Wire-Accurate Ethernet II + ARP Frame Builder (42 bytes, EtherType 0x0806) */
+    function buildArpFrame({
+      id, phase, phaseColor, markerId, flagClass, hopLabel,
+      linkIndex = 0, dir = "fwd", fromCol, toCol,
+      ethSrcMac, ethDstMac, opcode = 1,
+      senderMac, senderIp, targetMac, targetIp,
+      badgeText, pillText, info, title, desc
+    }) {
+      const ethBytes = [...ethDstMac, ...ethSrcMac, 0x08, 0x06]; // EtherType 0x0806 = ARP
+      const arpBytes = [
+        0x00, 0x01,           // HTYPE: Ethernet (1)
+        0x08, 0x00,           // PTYPE: IPv4 (0x0800)
+        0x06, 0x04,           // HLEN=6, PLEN=4
+        ...u16Bytes(opcode),  // OPER: 1=Request, 2=Reply
+        ...senderMac,
+        ...senderIp,
+        ...targetMac,
+        ...targetIp
+      ];
+      const bytes = [...ethBytes, ...arpBytes];
+      const isReq = opcode === 1;
+
+      const layers = [
+        {
+          id: "eth", cssClass: "layer-eth", name: "Ethernet II", range: [0, 13],
+          fields: [
+            { name: "Destination MAC", value: `${formatMac(ethDstMac)}${formatMac(ethDstMac) === "FF:FF:FF:FF:FF:FF" ? " (Broadcast)" : ""}`, range: [0, 5], changed: false, desc: isReq ? "Broadcast MAC FF:FF:FF:FF:FF:FF tells the L2 Switch to flood this ARP Request to every port in the LAN." : "Unicast MAC addressing the original requesting host directly." },
+            { name: "Source MAC", value: formatMac(ethSrcMac), range: [6, 11], changed: false, desc: "Transmitting NIC's 48-bit hardware MAC address." },
+            { name: "EtherType", value: "0x0806 (ARP)", range: [12, 13], changed: false, desc: "Identifies payload as Address Resolution Protocol (RFC 826) rather than IPv4 (0x0800)." }
+          ]
+        },
+        {
+          id: "arp", cssClass: "layer-arp", name: "Address Resolution Protocol (ARP · RFC 826)", range: [14, 41],
+          fields: [
+            { name: "Hardware & Protocol", value: "Ethernet (1) / IPv4 (0x0800)", range: [14, 17], changed: false, desc: "Maps 32-bit IPv4 addresses to 48-bit Ethernet MAC addresses." },
+            { name: "Addr Lengths", value: "HLEN=6B, PLEN=4B", range: [18, 19], changed: false, desc: "6-byte MAC address and 4-byte IPv4 address lengths." },
+            { name: "Opcode", value: isReq ? "1 (ARP Request)" : "2 (ARP Reply)", range: [20, 21], changed: false, desc: isReq ? "Request: 'Who has Target IP? Tell Sender IP!'" : "Reply: 'Sender IP is at Sender MAC!'" },
+            { name: "Sender MAC", value: formatMac(senderMac), range: [22, 27], changed: false, desc: "Hardware address of the ARP sender (receivers cache this mapping!)." },
+            { name: "Sender IP", value: formatIp(senderIp), range: [28, 31], changed: false, desc: "IPv4 address of the ARP sender." },
+            { name: "Target MAC", value: `${formatMac(targetMac)}${isReq ? " (Unknown)" : ""}`, range: [32, 37], changed: false, desc: isReq ? "All zeros (00:00:00:00:00:00) because the sender is trying to discover this MAC." : "Hardware address of the host that sent the original ARP Request." },
+            { name: "Target IP", value: formatIp(targetIp), range: [38, 41], changed: false, desc: "IPv4 address being resolved." }
+          ]
+        }
+      ];
+
+      return {
+        id, phase, phaseColor, markerId, flagClass, protoLabel: "ARP", hopLabel,
+        linkIndex, dir, fromCol, toCol,
+        srcIpStr: formatIp(senderIp), dstIpStr: formatIp(targetIp),
+        ttl: "L2", badgeText, pillText: pillText || badgeText, info,
+        dropped: false, dropReason: null, corrupted: false,
+        title, desc, bytes, layers
+      };
+    }
+
     const api = {
       MACS, IPS,
       u16Bytes, u32Bytes, toHex, formatMac, formatIp, asciiBytes, encodeDnsName,
       onesComplementChecksum,
       buildDnsPayload, buildHttpPayload, buildUdpAppPayload, buildBinaryPayload,
-      buildFrame, buildThreeHopTrip
+      buildFrame, buildArpFrame, buildThreeHopTrip
     };
     root.Wire = api;
     if (typeof module !== "undefined" && module.exports) {

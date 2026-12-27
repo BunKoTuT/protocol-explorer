@@ -91,26 +91,54 @@ function verifyL4Checksum(bytes) {
   assert(tls.hops.every(h => verifyIpv4Checksum(h.bytes) && verifyL4Checksum(h.bytes)), "All TLS 1.3 frames have valid IPv4 & TCP checksums");
 }
 
-// 6. Sweep ALL 17 scenarios: validate Ethernet EtherType, IPv4 IHL, and Checksums on every frame!
+// 6. Layer 2 Protocols: ARP (RFC 826 EtherType 0x0806), DHCP DORA (UDP 68<->67), Switch Self-Learning
+{
+  const arp = Scenarios.buildArpProtocol();
+  assert(arp.hops.length === 5, "ARP scenario has 5 steps");
+  const req = arp.hops[0];
+  const rep = arp.hops[3];
+  assert(req.bytes.length === 42, "RFC 826 ARP Ethernet frame must be 42 bytes (14 Eth + 28 ARP)");
+  assert(req.bytes[12] === 0x08 && req.bytes[13] === 0x06, "ARP Request EtherType must be 0x0806");
+  assert(req.bytes[0] === 0xff && req.bytes[5] === 0xff, "ARP Request Dst MAC must be FF:FF:FF:FF:FF:FF broadcast");
+  assert(((req.bytes[20] << 8) | req.bytes[21]) === 1, "ARP Request opcode must be 1");
+  assert(((rep.bytes[20] << 8) | rep.bytes[21]) === 2, "ARP Reply opcode must be 2");
+  assert(arp.hops[4].bytes[12] === 0x08 && arp.hops[4].bytes[13] === 0x00, "Step 5 queued IPv4 packet uses EtherType 0x0800");
+
+  const dhcp = Scenarios.buildDhcpProtocol();
+  assert(dhcp.hops.length === 4, "DHCP DORA has 4 steps (Discover, Offer, Request, ACK)");
+  assert(dhcp.hops[0].srcIpStr === "0.0.0.0" && dhcp.hops[0].dstIpStr === "255.255.255.255", "DHCP Discover uses 0.0.0.0 -> 255.255.255.255");
+  assert(dhcp.hops[3].dstIpStr === "192.168.1.42", "DHCP ACK binds 192.168.1.42");
+
+  const swCold = Scenarios.buildSwitchLearningProtocol({ prelearned: false });
+  const swWarm = Scenarios.buildSwitchLearningProtocol({ prelearned: true });
+  assert(swCold.hops.length === 5 && swWarm.hops.length === 4, "Switch Cold Start has 5 steps (with flood), Warm Table has 4 steps (no flood)");
+}
+
+// 7. Sweep ALL 20 scenarios: validate Ethernet EtherType (0x0800 or 0x0806) & Checksums on every frame!
 {
   const all = Scenarios.createAllProtocols();
   const ids = Object.keys(all);
-  assert(ids.length === 17, "Expected 17 total scenarios, got " + ids.length);
+  assert(ids.length === 20, "Expected 20 total scenarios, got " + ids.length);
   let totalFrames = 0;
   for (const id of ids) {
     const proto = all[id];
     assert(Array.isArray(proto.hops) && proto.hops.length > 0, `${id} must have >= 1 hop`);
     for (const hop of proto.hops) {
       totalFrames++;
-      assert(hop.bytes[12] === 0x08 && hop.bytes[13] === 0x00, `${id}#${hop.id} EtherType must be 0x0800`);
-      assert(hop.bytes[14] === 0x45, `${id}#${hop.id} IPv4 Version/IHL must be 0x45`);
-      assert(verifyIpv4Checksum(hop.bytes), `${id}#${hop.id} IPv4 checksum must be valid`);
-      if (!hop.corrupted) {
-        assert(verifyL4Checksum(hop.bytes), `${id}#${hop.id} L4 checksum must be valid`);
+      const et = (hop.bytes[12] << 8) | hop.bytes[13];
+      assert(et === 0x0800 || et === 0x0806, `${id}#${hop.id} EtherType must be 0x0800 (IPv4) or 0x0806 (ARP)`);
+      if (et === 0x0800) {
+        assert(hop.bytes[14] === 0x45, `${id}#${hop.id} IPv4 Version/IHL must be 0x45`);
+        assert(verifyIpv4Checksum(hop.bytes), `${id}#${hop.id} IPv4 checksum must be valid`);
+        if (!hop.corrupted) {
+          assert(verifyL4Checksum(hop.bytes), `${id}#${hop.id} L4 checksum must be valid`);
+        }
+      } else {
+        assert(hop.bytes.length === 42, `${id}#${hop.id} ARP frame must be 42 bytes`);
       }
     }
   }
-  assert(totalFrames >= 160, "Swept at least 160 wire-accurate frames across 17 scenarios");
+  assert(totalFrames >= 175, "Swept at least 175 wire-accurate frames across 20 scenarios");
 }
 
 if (typeof print === "function") {

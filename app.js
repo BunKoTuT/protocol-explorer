@@ -10,8 +10,8 @@
 (() => {
     const { u16Bytes, toHex, onesComplementChecksum } = Wire;
     const {
-      ospfConfig, ripConfig, bgpConfig, ccConfig,
-      buildOspfProtocol, buildRipProtocol, buildBgpProtocol, buildTcpCongestionProtocol,
+      switchConfig, ospfConfig, ripConfig, bgpConfig, ccConfig,
+      buildSwitchLearningProtocol, buildOspfProtocol, buildRipProtocol, buildBgpProtocol, buildTcpCongestionProtocol,
       createAllProtocols
     } = Scenarios;
 
@@ -22,7 +22,7 @@
     const HOP_DURATION_MS = 1450;
 
     const state = {
-      protocolId: "l3-ospf-ls",
+      protocolId: "l2-arp",
       hopIndex: 0,
       progress: 0,
       isPlaying: false,
@@ -72,6 +72,9 @@
       labOspfBar: document.getElementById("lab-ospf-bar"),
       labRipBar: document.getElementById("lab-rip-bar"),
       labBgpBar: document.getElementById("lab-bgp-bar"),
+      labSwitchBar: document.getElementById("lab-switch-bar"),
+      swModeCold: document.getElementById("sw-mode-cold"),
+      swModeWarm: document.getElementById("sw-mode-warm"),
       ospfSrcSelect: document.getElementById("ospf-src-select"),
       ospfPresetClassic: document.getElementById("ospf-preset-classic"),
       ospfPresetCongested: document.getElementById("ospf-preset-congested"),
@@ -176,12 +179,172 @@
       ],
       "l3-routing": [
         { fwd: document.getElementById("rt-link-0-fwd"), rev: document.getElementById("rt-link-0-rev"), label: "L3 Control Plane", nodes: [] }
+      ],
+      "l2-lan": [
+        { fwd: document.getElementById("rt-link-0-fwd"), rev: document.getElementById("rt-link-0-rev"), label: "L2 Ethernet LAN", nodes: [] }
       ]
     };
 
     /* =========================================================================
        5. BADGE STYLING & LIVE DEVICE STATES
        ========================================================================= */
+    function renderL2LanStage() {
+      const proto = getProto();
+      const hop = proto.hops[state.hopIndex];
+      const st = hop.l2Step;
+      const mode = proto.l2Mode;
+      const data = proto.l2Data;
+      const byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
+
+      // Dynamic animated path between active LAN nodes
+      const pA = hop.rtFromPt, pB = hop.rtToPt;
+      const mx = (pA.x + pB.x) / 2, my = (pA.y + pB.y) / 2;
+      const dx = pB.x - pA.x, dy = pB.y - pA.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const bend = pA.y === pB.y ? -22 : 16;
+      const cx = mx - (dy / dist) * bend;
+      const cy = my + (dx / dist) * bend;
+      const pathD = `M ${pA.x} ${pA.y} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${pB.x} ${pB.y}`;
+      TOPO_LINKS["l2-lan"][0].fwd.setAttribute("d", pathD);
+      TOPO_LINKS["l2-lan"][0].rev.setAttribute("d", pathD);
+
+      // Draw LAN links
+      el.rtEdges.innerHTML = data.edges.map(e => {
+        const a = byId[e.u], b = byId[e.v];
+        const emx = (a.x + b.x) / 2, emy = (a.y + b.y) / 2;
+        const isActive = (e.u === st.from && e.v === st.to) || (e.v === st.from && e.u === st.to);
+        const col = isActive ? hop.phaseColor : "#334155";
+        return `
+          <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${isActive ? 3.2 : 2}" stroke-dasharray="${isActive ? "" : "5 4"}" />
+          <rect x="${(emx - 20).toFixed(1)}" y="${(emy - 9).toFixed(1)}" width="40" height="17" rx="4" fill="#0f172a" stroke="${col}" stroke-width="1" />
+          <text x="${emx.toFixed(1)}" y="${(emy + 3).toFixed(1)}" text-anchor="middle" fill="${isActive ? hop.phaseColor : "#94a3b8"}" font-size="8.8" font-weight="700" font-family="monospace">${e.port}</text>
+        `;
+      }).join("");
+
+      // Draw LAN hosts & central Switch
+      el.rtNodes.innerHTML = data.nodes.map(n => {
+        const isHot = n.id === st.from || n.id === st.to;
+        if (n.isSwitch) {
+          return `
+            <g transform="translate(${n.x}, ${n.y})">
+              <rect x="-44" y="-24" width="88" height="48" rx="10" fill="#0f172a" stroke="${isHot ? hop.phaseColor : n.color}" stroke-width="${isHot ? 2.8 : 2}" ${isHot ? 'filter="url(#glow-active)"' : ""} />
+              <text y="-2" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="800" font-family="monospace">${n.id}</text>
+              <text y="13" text-anchor="middle" fill="#c084fc" font-size="8.8" font-family="monospace">${n.role}</text>
+            </g>
+          `;
+        }
+        return `
+          <g transform="translate(${n.x}, ${n.y})">
+            <rect x="-56" y="-26" width="112" height="52" rx="11" fill="#0f172a" stroke="${isHot ? hop.phaseColor : n.color}" stroke-width="${isHot ? 2.8 : 1.8}" ${isHot ? 'filter="url(#glow-active)"' : ""} />
+            <text y="-7" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="800" font-family="monospace">${n.id}</text>
+            <text y="6" text-anchor="middle" fill="${n.color}" font-size="9" font-weight="700" font-family="monospace">${n.role}</text>
+            <text y="18" text-anchor="middle" fill="#64748b" font-size="8" font-family="monospace">${n.mac}</text>
+          </g>
+        `;
+      }).join("");
+
+      if (mode === "arp") {
+        el.rtCanvasTitle.textContent = "LAYER 2 LAN · ARP (RFC 826 · ETHERTYPE 0x0806)";
+        el.rtCanvasSub.textContent = "Broadcast FF:FF:FF:FF:FF:FF → Unicast Reply";
+        el.rtExtra.innerHTML = `
+          <rect x="26" y="230" width="440" height="24" rx="6" fill="rgba(244,114,182,0.12)" stroke="#f472b6" stroke-width="1" />
+          <text x="246" y="246" text-anchor="middle" fill="#fbcfe8" font-size="9.5" font-weight="700" font-family="monospace">${st.banner}</text>
+        `;
+        el.rtTableTitle.textContent = "ARP CACHE TABLE (IP → MAC)";
+        el.rtTableBadge.textContent = `${st.arpTable.length} ENTRY`;
+        let tbl = `
+          <rect x="758" y="42" width="334" height="22" rx="5" fill="#151e31" />
+          <text x="770" y="57" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">IP ADDRESS</text>
+          <text x="872" y="57" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">MAC ADDRESS</text>
+          <text x="1082" y="57" text-anchor="end" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">STATE</text>
+        `;
+        if (!st.arpTable.length) {
+          tbl += `
+            <rect x="758" y="76" width="334" height="44" rx="8" fill="rgba(15,23,42,0.55)" stroke="#334155" stroke-dasharray="4 3" />
+            <text x="925" y="102" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="monospace">(Host A ARP Cache Empty — Cache Miss!)</text>
+          `;
+        } else {
+          st.arpTable.forEach((row, idx) => {
+            const y = 74 + idx * 42;
+            tbl += `
+              <rect x="758" y="${y}" width="334" height="34" rx="7" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1.2" />
+              <text x="770" y="${y + 21}" fill="#f8fafc" font-size="10.5" font-weight="700" font-family="monospace">${row.ip}</text>
+              <text x="872" y="${y + 21}" fill="#38bdf8" font-size="9.8" font-weight="700" font-family="monospace">${row.mac}</text>
+              <text x="1082" y="${y + 21}" text-anchor="end" fill="#34d399" font-size="9.5" font-weight="800" font-family="monospace">${row.state}</text>
+            `;
+          });
+        }
+        tbl += `
+          <rect x="758" y="180" width="334" height="74" rx="7" fill="#0d1526" stroke="#24314a" stroke-width="1" />
+          <text x="772" y="198" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">WHY ARP MATTERS (L2 ↔ L3 BRIDGE)</text>
+          <text x="772" y="216" fill="#f9a8d4" font-size="9.8" font-weight="700" font-family="monospace">• EtherType 0x0806 (42B total frame)</text>
+          <text x="772" y="232" fill="#94a3b8" font-size="9.5" font-family="monospace">• Request = Broadcast, Reply = Unicast</text>
+          <text x="772" y="246" fill="#94a3b8" font-size="9.5" font-family="monospace">• Scope: Single LAN broadcast domain only</text>
+        `;
+        el.rtTableBody.innerHTML = tbl;
+      } else if (mode === "dhcp") {
+        const l = st.lease;
+        el.rtCanvasTitle.textContent = "DHCP DORA BOOTSTRAPPING · UDP PORTS 68 ↔ 67";
+        el.rtCanvasSub.textContent = `Client State: ${l.state}`;
+        el.rtExtra.innerHTML = `
+          <rect x="26" y="230" width="440" height="24" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="246" y="246" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="monospace">DORA: Discover (Bcast) → Offer → Request (Bcast) → ACK</text>
+        `;
+        el.rtTableTitle.textContent = "CLIENT INTERFACE & DHCP LEASE";
+        el.rtTableBadge.textContent = l.state;
+        const fields = [
+          { k: "Lease State", v: l.state, c: hop.phaseColor },
+          { k: "Assigned IP", v: l.ip, c: "#38bdf8" },
+          { k: "Subnet Mask", v: l.mask, c: "#cbd5e1" },
+          { k: "Default Gateway", v: l.gw, c: "#fbbf24" },
+          { k: "Local DNS", v: l.dns, c: "#fb7185" },
+          { k: "Lease TTL", v: l.ttl, c: "#34d399" }
+        ];
+        el.rtTableBody.innerHTML = fields.map((f, idx) => {
+          const y = 44 + idx * 35;
+          return `
+            <rect x="758" y="${y}" width="334" height="29" rx="6" fill="rgba(15,23,42,0.65)" stroke="#1e293b" stroke-width="1" />
+            <text x="772" y="${y + 18}" fill="#64748b" font-size="9.8" font-weight="700" font-family="monospace">${f.k}</text>
+            <text x="1080" y="${y + 18}" text-anchor="end" fill="${f.c}" font-size="10.8" font-weight="800" font-family="monospace">${f.v}</text>
+          `;
+        }).join("");
+      } else {
+        // Switch Self-Learning MAC Forwarding Table
+        el.rtCanvasTitle.textContent = "ETHERNET L2 SWITCH · SELF-LEARNING MAC TABLE";
+        el.rtCanvasSub.textContent = data.warm ? "Warm Table (0 Floods)" : "Cold Start (Learn → Flood → Unicast)";
+        el.rtExtra.innerHTML = `
+          <rect x="26" y="230" width="468" height="24" rx="6" fill="rgba(192,132,252,0.14)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="260" y="246" text-anchor="middle" fill="#f1f5f9" font-size="9.5" font-weight="700" font-family="monospace">${st.action}</text>
+        `;
+        el.rtTableTitle.textContent = "SWITCH MAC FORWARDING TABLE";
+        el.rtTableBadge.textContent = `${st.macTable.length} / 3 LEARNED`;
+        let tbl = `
+          <rect x="758" y="42" width="334" height="22" rx="5" fill="#151e31" />
+          <text x="770" y="57" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">MAC ADDRESS</text>
+          <text x="920" y="57" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">HOST</text>
+          <text x="1008" y="57" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">PORT</text>
+          <text x="1082" y="57" text-anchor="end" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">TTL</text>
+        `;
+        st.macTable.forEach((row, idx) => {
+          const y = 74 + idx * 40;
+          tbl += `
+            <rect x="758" y="${y}" width="334" height="32" rx="7" fill="${row.isNew ? "rgba(52,211,153,0.16)" : "rgba(56,189,248,0.08)"}" stroke="${row.isNew ? "#34d399" : "#334155"}" stroke-width="1.2" />
+            <text x="770" y="${y + 20}" fill="#e2e8f0" font-size="9.6" font-weight="700" font-family="monospace">${row.mac}</text>
+            <text x="920" y="${y + 20}" fill="#94a3b8" font-size="10" font-weight="600" font-family="monospace">${row.host}</text>
+            <text x="1008" y="${y + 20}" fill="#34d399" font-size="10.2" font-weight="800" font-family="monospace">${row.port}</text>
+            <text x="1082" y="${y + 20}" text-anchor="end" fill="#64748b" font-size="9.5" font-family="monospace">${row.ttl}</text>
+          `;
+        });
+        tbl += `
+          <rect x="758" y="186" width="334" height="68" rx="7" fill="#0d1526" stroke="#24314a" stroke-width="1" />
+          <text x="772" y="204" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">TWO GOLDEN SWITCH RULES</text>
+          <text x="772" y="222" fill="#38bdf8" font-size="9.8" font-weight="700" font-family="monospace">1. LEARN: Save (Src MAC → Ingress Port)</text>
+          <text x="772" y="239" fill="#34d399" font-size="9.8" font-weight="700" font-family="monospace">2. FWD: Dst in table → Unicast; else Flood</text>
+        `;
+        el.rtTableBody.innerHTML = tbl;
+      }
+    }
+
     function renderL3RoutingStage() {
       const proto = getProto();
       const hop = proto.hops[state.hopIndex];
@@ -552,7 +715,7 @@
       const h = state.hopIndex;
       const p = state.progress;
 
-      if (proto.topology === "l3-routing") {
+      if (proto.topology === "l3-routing" || proto.topology === "l2-lan") {
         // Already rendered prior to packet-sprite path interpolation
       } else if (proto.topology === "tcp-cc") {
         renderTcpCcChart();
@@ -743,22 +906,24 @@
       el.brandSub.textContent = proto.subtitle;
       el.topologyTitle.textContent = proto.topoTitle;
       el.seqPanelTitle.textContent =
-        proto.topology === "l3-routing" ? `${proto.seqCols.length}-Column Routing Diagram`
+        proto.topology === "l2-lan" ? `${proto.seqCols.length}-Column LAN Diagram`
+        : proto.topology === "l3-routing" ? `${proto.seqCols.length}-Column Routing Diagram`
         : proto.topology === "tcp-cc" ? "2-Column RTT Diagram"
         : proto.topology === "4node" ? "4-Column Sequence Diagram"
         : proto.topology === "dns" ? "5-Column Sequence Diagram"
         : "6-Column Sequence Diagram";
-      const unitPlural = proto.topology === "tcp-cc" ? "RTTs" : (proto.topology === "dns" || proto.topology === "l3-routing") ? "Steps" : "Hops";
+      const unitPlural = proto.topology === "tcp-cc" ? "RTTs" : (proto.topology === "dns" || proto.topology === "l3-routing" || proto.topology === "l2-lan") ? "Steps" : "Hops";
       el.capturePanelTitle.textContent = `Packet Capture Table (${hops.length} ${unitPlural})`;
 
-      const hasLab = proto.topology === "tcp-cc" || proto.topology === "l3-routing";
+      const hasLab = proto.topology === "tcp-cc" || proto.topology === "l3-routing" || proto.id === "l2-switch-learning";
       el.labControls.hidden = !hasLab;
       el.labCcBar.hidden    = proto.id !== "tcp-congestion";
       el.labOspfBar.hidden  = proto.id !== "l3-ospf-ls";
       el.labRipBar.hidden   = proto.id !== "l3-rip-dv";
       el.labBgpBar.hidden   = proto.id !== "l3-bgp-path";
+      el.labSwitchBar.hidden = proto.id !== "l2-switch-learning";
 
-      el.topoL3Routing.style.display = proto.topology === "l3-routing" ? "block" : "none";
+      el.topoL3Routing.style.display = (proto.topology === "l3-routing" || proto.topology === "l2-lan") ? "block" : "none";
       el.topoTcpCc.style.display     = proto.topology === "tcp-cc"     ? "block" : "none";
       el.topo4Node.style.display     = proto.topology === "4node"      ? "block" : "none";
       el.topoDns.style.display       = proto.topology === "dns"        ? "block" : "none";
@@ -819,10 +984,11 @@
       const links = TOPO_LINKS[proto.topology];
       const linkObj = links[hop.linkIndex];
       const activePath = hop.dir === "fwd" ? linkObj.fwd : linkObj.rev;
-      const prefix = proto.topology === "l3-routing" ? "rt" : proto.topology === "tcp-cc" ? "cc" : proto.topology === "4node" ? "t4" : proto.topology === "dns" ? "td" : "tc";
-      const nodeCount = proto.topology === "l3-routing" ? 0 : proto.topology === "tcp-cc" ? 2 : proto.topology === "4node" ? 4 : proto.topology === "dns" ? 5 : 6;
-      const unitLbl = proto.topology === "tcp-cc" ? "RTT" : (proto.topology === "dns" || proto.topology === "l3-routing") ? "Step" : "Hop";
+      const prefix = (proto.topology === "l3-routing" || proto.topology === "l2-lan") ? "rt" : proto.topology === "tcp-cc" ? "cc" : proto.topology === "4node" ? "t4" : proto.topology === "dns" ? "td" : "tc";
+      const nodeCount = (proto.topology === "l3-routing" || proto.topology === "l2-lan") ? 0 : proto.topology === "tcp-cc" ? 2 : proto.topology === "4node" ? 4 : proto.topology === "dns" ? 5 : 6;
+      const unitLbl = proto.topology === "tcp-cc" ? "RTT" : (proto.topology === "dns" || proto.topology === "l3-routing" || proto.topology === "l2-lan") ? "Step" : "Hop";
       if (proto.topology === "l3-routing") renderL3RoutingStage();
+      else if (proto.topology === "l2-lan") renderL2LanStage();
 
       // 1. Highlight active link
       links.forEach((l, idx) => {
@@ -914,7 +1080,7 @@
       const proto = getProto();
       const hops = proto.hops;
 
-      const cols = proto.topology === "l3-routing"
+      const cols = (proto.topology === "l3-routing" || proto.topology === "l2-lan")
         ? proto.seqCols
         : proto.topology === "tcp-cc"
         ? [
@@ -945,7 +1111,7 @@
             { label: "Origin", x: 532, color: "#fbbf24" }
           ];
 
-      const colW = proto.topology === "l3-routing" ? (proto.seqCols.length <= 3 ? 114 : proto.seqCols.length === 5 ? 86 : 74) : proto.topology === "tcp-cc" ? 124 : proto.topology === "4node" ? 104 : proto.topology === "dns" ? 90 : 78;
+      const colW = (proto.topology === "l3-routing" || proto.topology === "l2-lan") ? (proto.seqCols.length <= 3 ? 114 : proto.seqCols.length === 4 ? 100 : proto.seqCols.length === 5 ? 86 : 74) : proto.topology === "tcp-cc" ? 124 : proto.topology === "4node" ? 104 : proto.topology === "dns" ? 90 : 78;
       const rowH = 26;
       const svgH = Math.max(270, 52 + hops.length * rowH);
       el.seqSvg.setAttribute("viewBox", `0 0 584 ${svgH}`);
@@ -1068,6 +1234,12 @@
         if (idx >= 0 && idx < bytes.length) bytes[idx] ^= state.flippedBytes[k];
       });
       const anyFlipped = flippedKeys.length > 0;
+      const etherType = (bytes[12] << 8) | bytes[13];
+
+      // Non-IPv4 Layer 2 frames (e.g., ARP EtherType 0x0806) do not carry IPv4/L4 checksums
+      if (etherType !== 0x0800) {
+        return { bytes, anyFlipped, isL2Only: true, ipValid: true, l4Proto: "ARP (L2)", l4Valid: true };
+      }
 
       // Recompute IPv4 header checksum (bytes 14..33, stored at 24..25)
       const ipHdr = bytes.slice(14, 34);
@@ -1115,7 +1287,7 @@
 
       // Dynamic Layer Legend
       const layerColors = {
-        eth: "var(--layer-eth)", ip: "var(--layer-ip)", tcp: "var(--layer-tcp)",
+        eth: "var(--layer-eth)", arp: "var(--layer-arp)", ip: "var(--layer-ip)", tcp: "var(--layer-tcp)",
         udp: "var(--layer-udp)", dns: "var(--layer-dns)", http: "var(--layer-http)",
         data: "var(--layer-data)"
       };
@@ -1205,7 +1377,7 @@
 
       el.decodePane.querySelectorAll(".field-row.highlighted").forEach(n => n.classList.remove("highlighted"));
       el.hexGrid.querySelectorAll(".hex-byte, .ascii-char").forEach(n => {
-        n.classList.remove("active-eth", "active-ip", "active-tcp", "active-udp", "active-dns", "active-http", "active-data");
+        n.classList.remove("active-eth", "active-arp", "active-ip", "active-tcp", "active-udp", "active-dns", "active-http", "active-data");
       });
 
       if (!activeRange) {
@@ -1529,6 +1701,7 @@
 
     // Order matters: cache groups mention "DNS" too, so match them first.
     const GROUP_META = [
+      { match: /Link Layer/i,    short: "Link Layer · LAN (L2)",   tag: "L2", tone: "purple" },
       { match: /Control Plane/i, short: "Routing (Control Plane)", tag: "L3", tone: "amber" },
       { match: /Transport/i,     short: "Transport · TCP & UDP",   tag: "L4", tone: "emerald" },
       { match: /Transparent/i,   short: "Web Cache · Transparent", tag: "L7", tone: "teal" },
@@ -1822,6 +1995,22 @@
           el.bgpPolicyLp.classList.toggle("active", bgpConfig.policy === "localpref");
           state.hopIndex = 0; state.progress = 0;
           rebuildL3Protocol("l3-bgp-path");
+        });
+      });
+
+      // L2 Switch Self-Learning Interactive Controls
+      [el.swModeCold, el.swModeWarm].forEach(btn => {
+        btn.addEventListener("click", () => {
+          switchConfig.prelearned = btn.dataset.swMode === "warm";
+          el.swModeCold.classList.toggle("active", !switchConfig.prelearned);
+          el.swModeWarm.classList.toggle("active", switchConfig.prelearned);
+          PROTOCOLS["l2-switch-learning"] = buildSwitchLearningProtocol(switchConfig);
+          if (state.protocolId === "l2-switch-learning") {
+            state.hopIndex = 0; state.progress = 0;
+            state.selectedHopIndex = 0; state.lockedRange = null; state.flippedBytes = {};
+            lastCaptureKey = null;
+            renderProtocolChrome(); renderSimulationViews(); renderInspector();
+          }
         });
       });
 
