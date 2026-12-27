@@ -12,8 +12,250 @@
   } = Wire;
 
     /* =========================================================================
-       2. BUILD ALL 20 PROTOCOLS (L2 LINK, L3 ROUTING, L4 TCP/UDP/TLS, L7 DNS/CACHE)
+       2. BUILD ALL 21 PROTOCOLS (FULL STACK + L2 + L3 + L4/TLS + L7)
        ========================================================================= */
+    function buildUrlJourneyProtocol() {
+      const nodes = [
+        { id: "Browser", role: "192.168.1.42", mac: "AA:BB:CC:11:22:33", x: 88,  y: 145, color: "#38bdf8" },
+        { id: "Local DNS", role: "192.168.1.53", mac: "UDP/53 Cache",    x: 268, y: 66,  color: "#fb7185" },
+        { id: "Gateway NAT", role: "192.168.1.1", mac: "WAN 203.0.113.5", x: 268, y: 222, color: "#fbbf24" },
+        { id: "Internet", role: "ISP Backbone", mac: "Transit ASNs",      x: 462, y: 145, color: "#818cf8" },
+        { id: "example.com", role: "93.184.216.34", mac: "HTTPS :443",    x: 642, y: 145, color: "#34d399" }
+      ];
+      const edges = [
+        { u: "Browser", v: "Local DNS", port: "LAN" },
+        { u: "Browser", v: "Gateway NAT", port: "LAN" },
+        { u: "Gateway NAT", v: "Internet", port: "WAN" },
+        { u: "Internet", v: "example.com", port: "TLS/443" }
+      ];
+      const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+
+      const dnsQ = buildDnsPayload({ txId: 0xab12, isResponse: false, rd: true, domain: "example.com" });
+      const dnsA = buildDnsPayload({ txId: 0xab12, isResponse: true, rd: true, ra: true, domain: "example.com", answerIp: IPS.SERVER, dnsTtl: 300 });
+      const tlsCh = buildUdpAppPayload([
+        { name: "TLS 1.3 Flight 1", value: "ClientHello + X25519 KeyShare", raw: "TLS1.3:ClientHello X25519 ", desc: "Proposes TLS 1.3 cipher suites and sends ephemeral X25519 public key share in flight 1." }
+      ], "TLS 1.3 — ClientHello");
+      const tlsSh = buildUdpAppPayload([
+        { name: "TLS 1.3 Flight 2", value: "ServerHello + Encrypted {Cert, Finished}", raw: "TLS1.3:ServerHello {Cert,Fin}", desc: "Derives ECDHE session keys immediately and encrypts the server certificate & Finished MAC." }
+      ], "TLS 1.3 — ServerHello + {Cert}");
+      const httpsGet = buildUdpAppPayload([
+        { name: "TLS + HTTP/2", value: "{Client Finished} + AEAD(GET / HTTP/2)", raw: "TLS1.3:Fin AEAD[GET / HTTP/2]", desc: "Completes 1-RTT TLS 1.3 handshake and sends the encrypted HTTPS request in the same flight!" }
+      ], "HTTPS — Encrypted GET /");
+      const https200 = buildUdpAppPayload([
+        { name: "Encrypted Response", value: "AEAD(HTTP/2 200 OK · <html>...)", raw: "AEAD[200 OK <h1>Example</h1>]", desc: "Encrypted HTML document delivered over TLS 1.3; browser decrypts, parses DOM, and paints the page!" }
+      ], "HTTPS — Encrypted 200 OK (Rendered)");
+
+      const raw = [
+        // Phase 0: L2 ARP (Steps 1-2)
+        {
+          from: "Browser", to: "Gateway NAT", stage: 0,
+          summary: { arp: "Resolving 192.168.1.1...", dns: "Pending", tcp: "Pending", tls: "Pending", http: "Pending" },
+          frame: buildArpFrame({
+            id: 1, phase: 0, phaseColor: "#f472b6", markerId: "arr-rose", flagClass: "flag-dns",
+            hopLabel: "Browser → Gateway (ARP)", fromCol: 0, toCol: 2,
+            ethSrcMac: MACS.CLIENT, ethDstMac: MACS.BROADCAST, opcode: 1,
+            senderMac: MACS.CLIENT, senderIp: IPS.CLIENT, targetMac: MACS.ZERO, targetIp: IPS.GATEWAY,
+            badgeText: "L2 ARP REQ", pillText: "1. ARP Broadcast",
+            info: "Who has 192.168.1.1? Tell 192.168.1.42 (EtherType 0x0806)",
+            title: "Stage 1 (L2 ARP) · Step 1: Resolve Default Gateway MAC Address",
+            desc: "Before any packet can leave the LAN, your OS checks its ARP table for Gateway 192.168.1.1 and broadcasts an RFC 826 ARP Request (FF:FF:FF:FF:FF:FF, EtherType 0x0806)."
+          })
+        },
+        {
+          from: "Gateway NAT", to: "Browser", stage: 0,
+          summary: { arp: "DE:AD:BE:EF:00:01 ✓", dns: "Pending", tcp: "Pending", tls: "Pending", http: "Pending" },
+          frame: buildArpFrame({
+            id: 2, phase: 0, phaseColor: "#f472b6", markerId: "arr-rose", flagClass: "flag-dns",
+            hopLabel: "Gateway → Browser (ARP)", fromCol: 2, toCol: 0,
+            ethSrcMac: MACS.ROUTER_LAN, ethDstMac: MACS.CLIENT, opcode: 2,
+            senderMac: MACS.ROUTER_LAN, senderIp: IPS.GATEWAY, targetMac: MACS.CLIENT, targetIp: IPS.CLIENT,
+            badgeText: "L2 ARP REP", pillText: "2. GW MAC Learned ✓",
+            info: "192.168.1.1 is at DE:AD:BE:EF:00:01 (Cached)",
+            title: "Stage 1 (L2 ARP) · Step 2: Gateway Replies with Unicast MAC",
+            desc: "Gateway replies with its hardware MAC (DE:AD:BE:EF:00:01). Your OS caches it — Layer 2 framing to the gateway is now ready!"
+          })
+        },
+        // Phase 1: L7 DNS (Steps 3-4)
+        {
+          from: "Browser", to: "Local DNS", stage: 1,
+          summary: { arp: "DE:AD:BE:EF:00:01 ✓", dns: "Querying example.com...", tcp: "Pending", tls: "Pending", http: "Pending" },
+          frame: buildFrame({
+            id: 3, phase: 1, phaseColor: "#fb7185", markerId: "arr-rose", flagClass: "flag-dns", protoLabel: "DNS",
+            hopLabel: "Browser → Local DNS", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 1,
+            srcMac: MACS.CLIENT, dstMac: MACS.LOCAL_DNS, srcIp: IPS.CLIENT, dstIp: IPS.LOCAL_DNS,
+            l4: "udp", srcPort: 53410, dstPort: 53, ipId: 0xaa03, ttl: 64,
+            badgeText: "L7 DNS Q", pillText: "3. DNS Query (UDP/53)",
+            info: "Standard query A example.com (RD=1)", l7: dnsQ,
+            title: "Stage 2 (L7 DNS) · Step 3: Browser Queries Local DNS for example.com",
+            desc: "Browser misses its local DNS cache and sends a UDP/53 query to Local DNS (192.168.1.53) asking for the IPv4 A record of example.com."
+          })
+        },
+        {
+          from: "Local DNS", to: "Browser", stage: 1,
+          summary: { arp: "DE:AD:BE:EF:00:01 ✓", dns: "93.184.216.34 ✓", tcp: "Pending", tls: "Pending", http: "Pending" },
+          frame: buildFrame({
+            id: 4, phase: 1, phaseColor: "#fb7185", markerId: "arr-rose", flagClass: "flag-dns", protoLabel: "DNS",
+            hopLabel: "Local DNS → Browser", linkIndex: 0, dir: "fwd", fromCol: 1, toCol: 0,
+            srcMac: MACS.LOCAL_DNS, dstMac: MACS.CLIENT, srcIp: IPS.LOCAL_DNS, dstIp: IPS.CLIENT,
+            l4: "udp", srcPort: 53, dstPort: 53410, ipId: 0xaa04, ttl: 64,
+            badgeText: "L7 DNS A", pillText: "4. IP 93.184.216.34 ✓",
+            info: "Answer A example.com → 93.184.216.34 (TTL 300s)", l7: dnsA,
+            title: "Stage 2 (L7 DNS) · Step 4: DNS Resolves example.com → 93.184.216.34",
+            desc: "Local DNS returns the IPv4 address 93.184.216.34 (TTL 300s). Now the browser knows the server IP and can open a TCP connection on port 443!"
+          })
+        },
+        // Phase 2: L4 TCP 3-Way Handshake + L3 NAT (Steps 5-8)
+        {
+          from: "Browser", to: "Gateway NAT", stage: 2,
+          summary: { arp: "DE:AD:BE:EF:00:01 ✓", dns: "93.184.216.34 ✓", tcp: "SYN_SENT (LAN)", tls: "Pending", http: "Pending" },
+          frame: buildFrame({
+            id: 5, phase: 2, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "TCP",
+            hopLabel: "Browser → Gateway (SYN)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 2,
+            srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
+            l4: "tcp", srcPort: 51234, dstPort: 443, ipId: 0xaa05, ttl: 64, seq: 1000, ack: 0, tcpFlags: 0x02,
+            badgeText: "L4 SYN", pillText: "5. TCP SYN (LAN)",
+            info: "192.168.1.42:51234 → 93.184.216.34:443 [SYN] Seq=1000",
+            title: "Stage 3 (L4 TCP + L3 NAT) · Step 5: Browser Sends TCP SYN to Gateway",
+            desc: "Browser enters SYN_SENT and transmits TCP SYN (Seq=1000) addressed to Dst IP 93.184.216.34:443 with Dst MAC = Gateway's MAC learned in Step 2!"
+          })
+        },
+        {
+          from: "Gateway NAT", to: "example.com", stage: 2,
+          summary: { arp: "DE:AD:BE:EF:00:01 ✓", dns: "93.184.216.34 ✓", tcp: "SYN (NAT → Origin)", tls: "Pending", http: "Pending" },
+          frame: buildFrame({
+            id: 6, phase: 2, phaseColor: "#fbbf24", markerId: "arr-amber", flagClass: "flag-origin", protoLabel: "TCP/NAT",
+            hopLabel: "Gateway → example.com (NAT)", linkIndex: 0, dir: "fwd", fromCol: 2, toCol: 4,
+            srcMac: MACS.EDGE, dstMac: MACS.SERVER, srcIp: IPS.ROUTER_WAN, dstIp: IPS.SERVER,
+            l4: "tcp", srcPort: 51234, dstPort: 443, ipId: 0xaa06, ttl: 56, seq: 1000, ack: 0, tcpFlags: 0x02,
+            badgeText: "NAT + SYN", pillText: "6. Source NAT → Origin",
+            info: "203.0.113.5:51234 → 93.184.216.34:443 [SYN] (NAT · TTL 56)",
+            changedFields: ["srcMac", "dstMac", "srcIp", "ttl", "ipChecksum", "tcpChecksum"],
+            title: "Stage 3 (L3 NAT + Routing) · Step 6: Gateway Performs Source NAT & Routes Across Internet",
+            desc: "Gateway translates private IP 192.168.1.42 → public WAN IP 203.0.113.5, recalculates IPv4 & TCP checksums, and BGP/OSPF routers forward the SYN across the Internet (TTL 64 → 56) to example.com!"
+          })
+        },
+        {
+          from: "example.com", to: "Browser", stage: 2,
+          summary: { arp: "DE:AD:BE:EF:00:01 ✓", dns: "93.184.216.34 ✓", tcp: "SYN-ACK Received", tls: "Pending", http: "Pending" },
+          frame: buildFrame({
+            id: 7, phase: 2, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-synack", protoLabel: "TCP",
+            hopLabel: "example.com → Browser", linkIndex: 0, dir: "fwd", fromCol: 4, toCol: 0,
+            srcMac: MACS.ROUTER_LAN, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
+            l4: "tcp", srcPort: 443, dstPort: 51234, ipId: 0xaa07, ttl: 56, seq: 5000, ack: 1001, tcpFlags: 0x12,
+            badgeText: "L4 SYN-ACK", pillText: "7. TCP SYN-ACK",
+            info: "443 → 51234 [SYN, ACK] Seq=5000 Ack=1001 (Reverse NAT)",
+            changedFields: ["srcMac", "dstMac", "dstIp", "ttl", "ipChecksum", "tcpChecksum"],
+            title: "Stage 3 (L4 TCP) · Step 7: Server Replies with SYN-ACK (Reverse NAT)",
+            desc: "example.com responds with [SYN, ACK] (Seq=5000, Ack=1001). Gateway performs Reverse NAT back to 192.168.1.42 and delivers it to your browser."
+          })
+        },
+        {
+          from: "Browser", to: "example.com", stage: 2,
+          summary: { arp: "DE:AD:BE:EF:00:01 ✓", dns: "93.184.216.34 ✓", tcp: "ESTABLISHED ✓", tls: "Pending", http: "Pending" },
+          frame: buildFrame({
+            id: 8, phase: 2, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-ack", protoLabel: "TCP",
+            hopLabel: "Browser → example.com", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 4,
+            srcMac: MACS.EDGE, dstMac: MACS.SERVER, srcIp: IPS.ROUTER_WAN, dstIp: IPS.SERVER,
+            l4: "tcp", srcPort: 51234, dstPort: 443, ipId: 0xaa08, ttl: 56, seq: 1001, ack: 5001, tcpFlags: 0x10,
+            badgeText: "L4 ACK ✓", pillText: "8. TCP ESTABLISHED ✓",
+            info: "51234 → 443 [ACK] Seq=1001 Ack=5001 (3-Way Handshake Done)",
+            title: "Stage 3 (L4 TCP) · Step 8: Final ACK — Reliable TCP Connection ESTABLISHED!",
+            desc: "Browser sends the final ACK (Ack=5001). Both sides are now ESTABLISHED — ready to negotiate end-to-end TLS 1.3 encryption!"
+          })
+        },
+        // Phase 3: TLS 1.3 Security (Steps 9-10)
+        {
+          from: "Browser", to: "example.com", stage: 3,
+          summary: { arp: "DE:AD:BE:EF:00:01 ✓", dns: "93.184.216.34 ✓", tcp: "ESTABLISHED ✓", tls: "ClientHello (X25519)", http: "Pending" },
+          frame: buildFrame({
+            id: 9, phase: 3, phaseColor: "#c084fc", markerId: "arr-purple", flagClass: "flag-synack", protoLabel: "TLS 1.3",
+            hopLabel: "Browser → example.com", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 4,
+            srcMac: MACS.EDGE, dstMac: MACS.SERVER, srcIp: IPS.ROUTER_WAN, dstIp: IPS.SERVER,
+            l4: "tcp", srcPort: 51234, dstPort: 443, ipId: 0xaa09, ttl: 56, seq: 1001, ack: 5001, tcpFlags: 0x18,
+            badgeText: "TLS Hello", pillText: "9. TLS ClientHello",
+            info: "TLS 1.3 ClientHello + X25519 KeyShare (SNI: example.com)", l7: tlsCh,
+            title: "Stage 4 (TLS 1.3) · Step 9: Browser Sends ClientHello + X25519 KeyShare",
+            desc: "Browser initiates TLS 1.3 with SNI=example.com and its ephemeral X25519 public key share so encryption can finish in just 1 RTT."
+          })
+        },
+        {
+          from: "example.com", to: "Browser", stage: 3,
+          summary: { arp: "DE:AD:BE:EF:00:01 ✓", dns: "93.184.216.34 ✓", tcp: "ESTABLISHED ✓", tls: "Verified Cert + Keys ✓", http: "Pending" },
+          frame: buildFrame({
+            id: 10, phase: 3, phaseColor: "#c084fc", markerId: "arr-purple", flagClass: "flag-synack", protoLabel: "TLS 1.3",
+            hopLabel: "example.com → Browser", linkIndex: 0, dir: "fwd", fromCol: 4, toCol: 0,
+            srcMac: MACS.ROUTER_LAN, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
+            l4: "tcp", srcPort: 443, dstPort: 51234, ipId: 0xaa0a, ttl: 56, seq: 5001, ack: 1027, tcpFlags: 0x18,
+            badgeText: "TLS {Cert}", pillText: "10. ServerHello + {Cert}",
+            info: "ServerHello (X25519) + Encrypted {Certificate, Finished}", l7: tlsSh,
+            title: "Stage 4 (TLS 1.3) · Step 10: ServerHello + Encrypted Certificate & Session Keys",
+            desc: "Server derives the ECDHE shared secret, sends ServerHello + encrypted Certificate + Finished. Browser validates the CA chain — encrypted tunnel is ready!"
+          })
+        },
+        // Phase 4: HTTPS Request & Browser Render (Steps 11-12)
+        {
+          from: "Browser", to: "example.com", stage: 4,
+          summary: { arp: "DE:AD:BE:EF:00:01 ✓", dns: "93.184.216.34 ✓", tcp: "ESTABLISHED ✓", tls: "1-RTT Encrypted ✓", http: "Sending GET /..." },
+          frame: buildFrame({
+            id: 11, phase: 4, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-http", protoLabel: "HTTPS",
+            hopLabel: "Browser → example.com", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 4,
+            srcMac: MACS.EDGE, dstMac: MACS.SERVER, srcIp: IPS.ROUTER_WAN, dstIp: IPS.SERVER,
+            l4: "tcp", srcPort: 51234, dstPort: 443, ipId: 0xaa0b, ttl: 56, seq: 1027, ack: 5031, tcpFlags: 0x18,
+            badgeText: "HTTPS GET", pillText: "11. {Fin} + GET /",
+            info: "Encrypted {Client Finished} + AEAD(GET / HTTP/2)", l7: httpsGet,
+            title: "Stage 5 (HTTPS) · Step 11: Client Sends {Finished} + Encrypted GET /",
+            desc: "Browser sends TLS Client Finished alongside the encrypted HTTP/2 GET / request. Intermediate ISPs only see ciphertext (AEAD AES-GCM)!"
+          })
+        },
+        {
+          from: "example.com", to: "Browser", stage: 4,
+          summary: { arp: "DE:AD:BE:EF:00:01 ✓", dns: "93.184.216.34 ✓", tcp: "ESTABLISHED ✓", tls: "1-RTT Encrypted ✓", http: "200 OK · Rendered! ✓" },
+          frame: buildFrame({
+            id: 12, phase: 4, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "HTTPS",
+            hopLabel: "example.com → Browser", linkIndex: 0, dir: "fwd", fromCol: 4, toCol: 0,
+            srcMac: MACS.ROUTER_LAN, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
+            l4: "tcp", srcPort: 443, dstPort: 51234, ipId: 0xaa0c, ttl: 56, seq: 5031, ack: 1056, tcpFlags: 0x18,
+            badgeText: "200 OK ✓", pillText: "12. 200 OK · Rendered!",
+            info: "Encrypted HTTP/2 200 OK (HTML) → Browser Decrypts & Renders DOM!", l7: https200,
+            title: "Stage 5 (Page Rendered!) · Step 12: Encrypted 200 OK → DOM Parsed & Painted!",
+            desc: "example.com returns the encrypted HTML inside HTTP/2 200 OK. Your browser decrypts the payload, parses HTML/CSS/JS into the DOM, and paints https://example.com/ on screen — full L2 → L7 complete!"
+          })
+        }
+      ];
+
+      const hops = raw.map(s => {
+        s.frame.l2Step = { from: s.from, to: s.to, stage: s.stage, summary: s.summary };
+        s.frame.rtFromPt = { x: byId[s.from].x, y: byId[s.from].y };
+        s.frame.rtToPt = { x: byId[s.to].x, y: byId[s.to].y };
+        return s.frame;
+      });
+
+      return {
+        id: "url-journey",
+        topology: "l2-lan",
+        l2Mode: "url-journey",
+        l2Data: { nodes, edges },
+        seqCols: [
+          { label: "Browser", x: 60, color: "#38bdf8" },
+          { label: "Local DNS", x: 176, color: "#fb7185" },
+          { label: "Gateway", x: 292, color: "#fbbf24" },
+          { label: "Internet", x: 408, color: "#818cf8" },
+          { label: "example.com", x: 524, color: "#34d399" }
+        ],
+        subtitle: "Full Stack End-to-End · 12 Steps · ARP (0x0806) → DNS → NAT → TCP → TLS 1.3 → HTTPS 200 OK",
+        topoTitle: "What Happens When You Type https://example.com/? — Complete L2 → L7 Journey",
+        dimmedNodes: [],
+        phases: [
+          { label: "1. L2 ARP", startHop: 0, color: "#f472b6" },
+          { label: "2. L7 DNS", startHop: 2, color: "#fb7185" },
+          { label: "3. L4 TCP+NAT", startHop: 4, color: "#38bdf8" },
+          { label: "4. TLS 1.3", startHop: 8, color: "#c084fc" },
+          { label: "5. HTTPS 200", startHop: 10, color: "#34d399" }
+        ],
+        hops
+      };
+    }
+
     /* Layer 2 Interactive Lab configuration */
     const switchConfig = { prelearned: false };
 
@@ -1952,6 +2194,7 @@
 
     function createAllProtocols() {
       return {
+        "url-journey": buildUrlJourneyProtocol(),
         "l2-arp": buildArpProtocol(),
         "l2-dhcp": buildDhcpProtocol(),
         "l2-switch-learning": buildSwitchLearningProtocol(switchConfig),
@@ -1977,6 +2220,7 @@
 
     const api = {
       switchConfig, ospfConfig, ripConfig, bgpConfig, ccConfig,
+      buildUrlJourneyProtocol,
       buildArpProtocol, buildDhcpProtocol, buildSwitchLearningProtocol,
       buildOspfProtocol, buildRipProtocol, buildBgpProtocol,
       buildTcpCongestionProtocol, buildTcpHandshakeProtocol,

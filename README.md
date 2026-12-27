@@ -13,7 +13,8 @@
 
 ## ✨ Features
 
-- **20 interactive scenarios** across the full stack — Link (L2), Network Control Plane (L3), Transport & TLS 1.3 (L4), and Application (L7) — in a searchable sidebar
+- **21 interactive scenarios** across the full stack — including **"What Happens When You Type a URL?"**, Link (L2), Network Control Plane (L3), Transport & TLS 1.3 (L4), and Application (L7) — in a searchable sidebar
+- **Full-Stack End-to-End Capstone (`#url-journey`):** traces `https://example.com/` across all 5 live stages: **L2 ARP (`0x0806`) → L7 DNS (`UDP/53`) → L3 Source NAT + L4 TCP 3-Way Handshake → TLS 1.3 (1-RTT X25519) → Encrypted HTTPS `200 OK`** with a live 5-stage progress checklist!
 - **Layer 2 (Link) LAN & Bootstrapping:**
   - **ARP (RFC 826 · EtherType `0x0806`):** authentic 42-byte broadcast Request → unicast Reply → live ARP Cache Table
   - **DHCP DORA (UDP 68 ↔ 67):** Discover → Offer → Request → ACK with live client interface lease binding
@@ -33,6 +34,7 @@
 
 | Layer | Topic | Scenarios |
 |---|---|---|
+| **ALL · Full Stack** | End-to-End Journey | **What Happens When You Type a URL? (`ARP → DNS → NAT → TCP → TLS 1.3 → HTTPS`)** |
 | **L2 Link Layer** | LAN & Bootstrapping | **ARP Resolution (RFC 826 · `0x0806`)** · **DHCP DORA Lease (`68↔67`)** · **Switch Self-Learning MAC Table (Interactive)** |
 | **L3 Control Plane** | Routing Algorithms | **OSPF Link-State & Dijkstra SPF (Interactive)** · **RIP Distance-Vector & Poisoned Reverse (Interactive)** · **BGP Path-Vector & Policy (Interactive)** |
 | **L4 Transport & TLS** | TCP, TLS 1.3 & UDP | **TCP Congestion Control Lab (Tahoe vs Reno · Interactive)** · TCP 3-Way Handshake · **TCP 4-Way Teardown (`FIN` / `TIME_WAIT`)** · TCP Loss & Retransmission · **TLS 1.3 Handshake (1-RTT · X25519)** · UDP Datagram Exchange · UDP Best-Effort Stream (Loss) · **UDP Checksum Bit-Flip Lab** |
@@ -59,9 +61,9 @@ protocol-explorer/
 │   ├── wire.js            # Ethernet/IPv4/TCP/UDP/DNS/HTTP binary encoders & RFC 1071 checksums
 │   ├── pcap.js            # zero-dependency standard libpcap (.pcap) binary encoder (Wireshark)
 │   ├── routing.js         # L3 Control Plane algorithms: OSPF Dijkstra, RIP Poisoned Reverse, BGP
-│   └── scenarios.js       # all 20 protocol scenarios & interactive lab builders (L2 → L7)
+│   └── scenarios.js       # all 21 protocol scenarios & interactive lab builders (Full Stack + L2 → L7)
 ├── tests/
-│   ├── test_wire.js       # RFC 826 ARP, RFC 1071 checksum, DNS, bit-flip & all-20-scenario sweep
+│   ├── test_wire.js       # RFC 826 ARP, RFC 1071 checksum, DNS, bit-flip & all-21-scenario sweep
 │   ├── test_pcap.js       # PCAP global/packet header, microsecond rollover & end-to-end tests
 │   └── test_routing.js    # OSPF SPF, RIP Count-to-Infinity vs Poisoned Reverse & BGP policy tests
 └── .github/workflows/ci.yml

@@ -179,6 +179,7 @@ kbd {
 }
 .tone-amber   { color: #fbbf24; background: rgba(251, 191, 36, 0.1); }
 .tone-purple  { color: #c084fc; background: rgba(192, 132, 252, 0.12); }
+.tone-full    { color: #38bdf8; background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(192, 132, 252, 0.18)); border-color: rgba(129, 140, 248, 0.55); }
 .tone-emerald { color: #34d399; background: rgba(52, 211, 153, 0.1); }
 .tone-rose    { color: #fb7185; background: rgba(251, 113, 133, 0.1); }
 .tone-teal    { color: #2dd4bf; background: rgba(45, 212, 191, 0.1); }

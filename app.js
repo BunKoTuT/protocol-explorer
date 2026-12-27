@@ -22,7 +22,7 @@
     const HOP_DURATION_MS = 1450;
 
     const state = {
-      protocolId: "l2-arp",
+      protocolId: "url-journey",
       hopIndex: 0,
       progress: 0,
       isPlaying: false,
@@ -243,7 +243,31 @@
         `;
       }).join("");
 
-      if (mode === "arp") {
+      if (mode === "url-journey") {
+        el.rtCanvasTitle.textContent = "WHAT HAPPENS WHEN YOU TYPE https://example.com/?";
+        el.rtCanvasSub.textContent = `Step ${hop.id} of ${proto.hops.length} · Full L2 → L7 Stack`;
+        const stageNames = ["1. L2 ARP (0x0806)", "2. L7 DNS (UDP/53)", "3. L4 TCP + L3 NAT", "4. TLS 1.3 (1-RTT)", "5. HTTPS 200 OK"];
+        const stageCols  = ["#f472b6", "#fb7185", "#38bdf8", "#c084fc", "#34d399"];
+        const stageVals  = [st.summary.arp, st.summary.dns, st.summary.tcp, st.summary.tls, st.summary.http];
+        el.rtExtra.innerHTML = `
+          <rect x="26" y="232" width="430" height="24" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="241" y="248" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="monospace">ACTIVE LAYER: ${stageNames[st.stage]} · ${hop.badgeText}</text>
+        `;
+        el.rtTableTitle.textContent = "FULL-STACK JOURNEY CHECKLIST";
+        el.rtTableBadge.textContent = `STAGE ${st.stage + 1} / 5`;
+        el.rtTableBody.innerHTML = stageNames.map((name, idx) => {
+          const y = 44 + idx * 43;
+          const done = idx < st.stage || (idx === 4 && hop.id === proto.hops.length);
+          const active = idx === st.stage && !done;
+          const col = done ? "#34d399" : active ? stageCols[idx] : "#334155";
+          const icon = done ? "✓" : active ? "▶" : "○";
+          return `
+            <rect x="758" y="${y}" width="334" height="35" rx="7" fill="${active ? "rgba(56,189,248,0.12)" : done ? "rgba(52,211,153,0.08)" : "rgba(15,23,42,0.55)"}" stroke="${col}" stroke-width="${active ? 1.6 : 1}" />
+            <text x="772" y="${y + 21}" fill="${col}" font-size="11" font-weight="800" font-family="monospace">${icon} ${name}</text>
+            <text x="1082" y="${y + 21}" text-anchor="end" fill="${done ? "#a7f3d0" : active ? "#f8fafc" : "#64748b"}" font-size="9.2" font-weight="700" font-family="monospace">${stageVals[idx]}</text>
+          `;
+        }).join("");
+      } else if (mode === "arp") {
         el.rtCanvasTitle.textContent = "LAYER 2 LAN · ARP (RFC 826 · ETHERTYPE 0x0806)";
         el.rtCanvasSub.textContent = "Broadcast FF:FF:FF:FF:FF:FF → Unicast Reply";
         el.rtExtra.innerHTML = `
@@ -1701,6 +1725,7 @@
 
     // Order matters: cache groups mention "DNS" too, so match them first.
     const GROUP_META = [
+      { match: /Full Stack/i,    short: "Full Stack · End-to-End", tag: "ALL", tone: "full" },
       { match: /Link Layer/i,    short: "Link Layer · LAN (L2)",   tag: "L2", tone: "purple" },
       { match: /Control Plane/i, short: "Routing (Control Plane)", tag: "L3", tone: "amber" },
       { match: /Transport/i,     short: "Transport · TCP & UDP",   tag: "L4", tone: "emerald" },

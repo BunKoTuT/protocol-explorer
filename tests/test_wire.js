@@ -114,11 +114,22 @@ function verifyL4Checksum(bytes) {
   assert(swCold.hops.length === 5 && swWarm.hops.length === 4, "Switch Cold Start has 5 steps (with flood), Warm Table has 4 steps (no flood)");
 }
 
-// 7. Sweep ALL 20 scenarios: validate Ethernet EtherType (0x0800 or 0x0806) & Checksums on every frame!
+// 7. Full-Stack Interview Classic: "What Happens When You Type a URL?"
+{
+  const uj = Scenarios.buildUrlJourneyProtocol();
+  assert(uj.hops.length === 12, "URL Journey has 12 end-to-end steps");
+  assert(uj.hops[0].bytes[12] === 0x08 && uj.hops[0].bytes[13] === 0x06, "Step 1 starts with L2 ARP (0x0806)");
+  assert(uj.hops[2].protoLabel === "DNS" && uj.hops[3].protoLabel === "DNS", "Steps 3-4 resolve DNS over UDP/53");
+  assert(uj.hops[5].srcIpStr === "203.0.113.5", "Step 6 performs Source NAT before Internet transit");
+  assert(uj.hops[8].protoLabel === "TLS 1.3" && uj.hops[9].protoLabel === "TLS 1.3", "Steps 9-10 perform 1-RTT TLS 1.3 handshake");
+  assert(uj.hops[11].protoLabel === "HTTPS", "Step 12 delivers encrypted HTTPS 200 OK");
+}
+
+// 8. Sweep ALL 21 scenarios: validate Ethernet EtherType (0x0800 or 0x0806) & Checksums on every frame!
 {
   const all = Scenarios.createAllProtocols();
   const ids = Object.keys(all);
-  assert(ids.length === 20, "Expected 20 total scenarios, got " + ids.length);
+  assert(ids.length === 21, "Expected 21 total scenarios, got " + ids.length);
   let totalFrames = 0;
   for (const id of ids) {
     const proto = all[id];
@@ -138,7 +149,7 @@ function verifyL4Checksum(bytes) {
       }
     }
   }
-  assert(totalFrames >= 175, "Swept at least 175 wire-accurate frames across 20 scenarios");
+  assert(totalFrames >= 185, "Swept at least 185 wire-accurate frames across 21 scenarios");
 }
 
 if (typeof print === "function") {
