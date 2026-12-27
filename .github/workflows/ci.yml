@@ -14,7 +14,9 @@ jobs:
         with:
           node-version: 20
       - name: JavaScript syntax check
-        run: node --check app.js
+        run: node --check pcap.js && node --check app.js
+      - name: Run PCAP binary encoder unit tests
+        run: node test_pcap.js
       - name: Verify every DOM id used by app.js exists in index.html
         run: |
           missing=0

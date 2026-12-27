@@ -16,6 +16,7 @@
 - **12 interactive scenarios** across Transport (L4) & Application (L7) layers in a searchable sidebar
 - **Interactive TCP Congestion Control Lab (Tahoe vs Reno):** tweak `ssthresh`, choose loss rounds for **3 Dup ACKs** or **RTO Timeout**, switch algorithms, and watch the live `cwnd` sawtooth chart and packet stream recalculate instantly
 - **Live Hex Bit-Flip Checksum Lab:** enable **⚡ Bit-Flip Lab** in the Packet Inspector and click any hex byte to flip bits in transit — immediately recomputing IPv4 / TCP / UDP RFC 1071 checksums and flagging mismatches
+- **One-Click Wireshark `.pcap` Export & Copy Hex:** press **⬇ `.pcap`** (or `E`) to download a real libpcap binary capture (`magic 0xa1b2c3d4`, `LINKTYPE_ETHERNET=1`) that opens directly in **Wireshark** — even preserving your live bit-flips so Wireshark flags `[BAD CHECKSUM]`!
 - **Real wire formats:** every frame is assembled byte-by-byte (Ethernet II → IPv4 → TCP/UDP → DNS/HTTP) with authentic checksums, TTL decrements, and NAT rewrites
 - **4 synced views:** animated SVG stage · sequence diagram · packet-capture table · bidirectional **field ↔ hex** inspector
 - **Playback & deep links:** play/pause, step, scrubbable timeline, phase jump pills, 0.5× / 1× / 2× speed, URL hash links (e.g. `#tcp-congestion`, `#dns-iterated`), and keyboard shortcuts (`Space`, `←/→`, `[ / ]`, `F`, `/`, `?`)
@@ -40,9 +41,11 @@ python3 -m http.server 8000
 ## 🗂️ Project structure
 
 ```
-index.html   # layout, interactive lab controls, topology & chart SVGs, guide modal
-styles.css   # design tokens, glassmorphic dark theme, lab controls, responsive rules
-app.js       # wire-format builders → interactive labs & scenarios → renderers → UX layer
+index.html     # layout, interactive lab controls, topology & chart SVGs, guide modal
+styles.css     # design tokens, glassmorphic dark theme, lab controls, responsive rules
+pcap.js        # zero-dependency standard libpcap (.pcap) binary encoder (Wireshark-compatible)
+app.js         # wire-format builders → interactive labs & scenarios → renderers → UX layer
+test_pcap.js   # unit tests verifying PCAP global/packet headers & byte integrity (runs in CI)
 ```
 
 ## 🧠 What I learned

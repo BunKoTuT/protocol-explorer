@@ -1788,6 +1788,9 @@
       btnBitflip: document.getElementById("btn-bitflip"),
       btnBitflipReset: document.getElementById("btn-bitflip-reset"),
       checksumLiveBadge: document.getElementById("checksum-live-badge"),
+      btnExportPcap: document.getElementById("btn-export-pcap"),
+      btnCopyHex: document.getElementById("btn-copy-hex"),
+      toast: document.getElementById("toast"),
       tcExplicitDnsLink: document.getElementById("tc-explicit-dns-link"),
       tcTransparentDnsLink: document.getElementById("tc-transparent-dns-link"),
       tcLink0Label: document.getElementById("tc-link-0-label"),
@@ -3183,6 +3186,65 @@
         state.hoveredRange = null;
         renderInspector();
       });
+
+      // Toast helper
+      let toastTimer = null;
+      function showToast(msg) {
+        if (!el.toast) return;
+        el.toast.textContent = msg;
+        el.toast.hidden = false;
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.toast.hidden = true; }, 3200);
+      }
+
+      // One-Click Wireshark .pcap Export (includes any live bit-flips on the selected frame!)
+      function exportCurrentScenarioPcap() {
+        if (typeof buildPcapBytes !== "function") return;
+        const proto = getProto();
+        const frames = proto.hops.map((hop, idx) =>
+          idx === state.selectedHopIndex ? evaluateLiveFrame(hop).bytes : hop.bytes
+        );
+        const pcapBytes = buildPcapBytes(frames);
+        const blob = new Blob([pcapBytes], { type: "application/vnd.tcpdump.pcap" });
+        const suffix = proto.id === "tcp-congestion" ? `-${ccConfig.algo}` : "";
+        const filename = `${proto.id}${suffix}.pcap`;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        const anyMutated = Object.keys(state.flippedBytes).length > 0;
+        showToast(`✓ Exported ${frames.length} packets → ${filename}${anyMutated ? " (with bit-flip!)" : " · Open in Wireshark"}`);
+      }
+
+      el.btnExportPcap.addEventListener("click", exportCurrentScenarioPcap);
+      ux.exportPcap = exportCurrentScenarioPcap;
+
+      // Copy live frame hex bytes to clipboard
+      el.btnCopyHex.addEventListener("click", () => {
+        const hop = getHops()[state.selectedHopIndex];
+        const live = evaluateLiveFrame(hop);
+        const hexStr = live.bytes.map(b => toHex(b, 2)).join(" ");
+        const done = () => {
+          el.btnCopyHex.textContent = "✓ Copied";
+          showToast(`✓ Copied ${live.bytes.length} hex bytes from Frame #${hop.id}`);
+          setTimeout(() => { el.btnCopyHex.textContent = "Copy Hex"; }, 1600);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(hexStr).then(done).catch(() => showToast("Copy failed — clipboard blocked"));
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = hexStr;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          done();
+        }
+      });
     }
 
     function initUX() {
@@ -3233,6 +3295,7 @@
         else if (e.key === "]") { e.preventDefault(); cycleScenario(1); }
         else if (e.key === "[") { e.preventDefault(); cycleScenario(-1); }
         else if (e.key === "f" || e.key === "F") { e.preventDefault(); toggleFullscreen(); }
+        else if (e.key === "e" || e.key === "E") { e.preventDefault(); if (ux.exportPcap) ux.exportPcap(); }
       });
 
       let onboarded = false;

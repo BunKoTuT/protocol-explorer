@@ -991,6 +991,51 @@ kbd {
   box-shadow: inset 0 0 0 1.5px #fb7185;
 }
 
+/* ---------------- 9c. Export .pcap, Copy Hex & Toast ---------------- */
+.pcap-btn {
+  height: 36px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  background: rgba(52, 211, 153, 0.1);
+  color: #34d399;
+  font-family: var(--font-mono); font-size: 11.5px; font-weight: 700;
+  cursor: pointer; transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.pcap-btn:hover {
+  background: rgba(52, 211, 153, 0.2);
+  border-color: #34d399;
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.25);
+  color: #a7f3d0;
+}
+.pcap-btn:active { transform: translateY(1px); }
+
+.copy-hex-btn {
+  height: 26px; padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--stroke-strong);
+  background: rgba(30, 41, 59, 0.55);
+  color: var(--text-secondary);
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 700;
+  cursor: pointer; transition: all 0.15s ease;
+}
+.copy-hex-btn:hover { color: var(--text-primary); border-color: var(--accent-blue); background: rgba(56, 189, 248, 0.12); }
+
+.toast {
+  position: fixed; right: 20px; bottom: 20px; z-index: 120;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #e2e8f0;
+  font-family: var(--font-mono); font-size: 11.5px; font-weight: 600;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(52, 211, 153, 0.12);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  animation: pop-in 0.2s ease;
+}
+.toast[hidden] { display: none; }
+
 /* ---------------- 10. Modal ---------------- */
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 100;
