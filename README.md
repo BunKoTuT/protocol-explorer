@@ -5,7 +5,7 @@
 ![Vanilla JS](https://img.shields.io/badge/stack-Vanilla%20JS%20%2B%20SVG-818cf8)
 ![No dependencies](https://img.shields.io/badge/dependencies-0-34d399)
 
-**An interactive, byte-accurate visualizer & lab for computer-networking protocols.** Experiment with live TCP Congestion Control (Tahoe vs Reno), flip individual bits in a real hex dump to break RFC 1071 checksums, and trace TCP, UDP, DNS, and Web Caching step by step.
+**An interactive, byte-accurate visualizer & lab for computer-networking protocols.** Experiment with L3 Control Plane routing (OSPF, RIP, BGP), live TCP Congestion Control (Tahoe vs Reno), real hex bit-flips, Wireshark `.pcap` export, DNS, and Web Caching.
 
 👉 **Live demo:** https://bunkotut.github.io/protocol-explorer/
 
@@ -13,7 +13,11 @@
 
 ## ✨ Features
 
-- **12 interactive scenarios** across Transport (L4) & Application (L7) layers in a searchable sidebar
+- **15 interactive scenarios** across Network Control Plane (L3), Transport (L4), and Application (L7) layers in a searchable sidebar
+- **Interactive L3 Routing Control Plane Labs:**
+  - **OSPF Link-State (Dijkstra SPF):** choose any source router (`u..z`) or simulate link congestion / link failure (`(x,y)=12`, `(u,x)` down) and watch the SPT & Forwarding Table recompute live
+  - **RIP Distance-Vector (Bellman-Ford):** toggle **Standard RIP (Count-to-Infinity routing loop!)** vs **Poisoned Reverse (instant 3-step convergence)** over real UDP/520 updates
+  - **BGP Path-Vector (eBGP over TCP/179):** toggle **Shortest AS-Path** vs **High LocalPref=200 Policy Override** and inspect live AS1 BGP RIB selection
 - **Interactive TCP Congestion Control Lab (Tahoe vs Reno):** tweak `ssthresh`, choose loss rounds for **3 Dup ACKs** or **RTO Timeout**, switch algorithms, and watch the live `cwnd` sawtooth chart and packet stream recalculate instantly
 - **Live Hex Bit-Flip Checksum Lab:** enable **⚡ Bit-Flip Lab** in the Packet Inspector and click any hex byte to flip bits in transit — immediately recomputing IPv4 / TCP / UDP RFC 1071 checksums and flagging mismatches
 - **One-Click Wireshark `.pcap` Export & Copy Hex:** press **⬇ `.pcap`** (or `E`) to download a real libpcap binary capture (`magic 0xa1b2c3d4`, `LINKTYPE_ETHERNET=1`) that opens directly in **Wireshark** — even preserving your live bit-flips so Wireshark flags `[BAD CHECKSUM]`!
@@ -25,6 +29,7 @@
 
 | Layer | Topic | Scenarios |
 |---|---|---|
+| **L3 Control Plane** | Routing Algorithms | **OSPF Link-State & Dijkstra SPF (Interactive)** · **RIP Distance-Vector & Poisoned Reverse (Interactive)** · **BGP Path-Vector & Policy (Interactive)** |
 | **L4 Transport** | TCP & UDP | **TCP Congestion Control Lab (Tahoe vs Reno · Interactive)** · TCP 3-Way Handshake · TCP Loss & Retransmission · UDP Datagram Exchange · UDP Best-Effort Stream (Loss) · **UDP Checksum Bit-Flip Lab** |
 | **L7 DNS** | Name Resolution | Iterated Query · Recursive Query (Host → Local → Root → TLD → Authoritative) |
 | **L7 Web Cache** | Local Proxies | Explicit Proxy HIT / MISS · Transparent (Intercepting) Proxy HIT / MISS |
@@ -41,11 +46,13 @@ python3 -m http.server 8000
 ## 🗂️ Project structure
 
 ```
-index.html     # layout, interactive lab controls, topology & chart SVGs, guide modal
-styles.css     # design tokens, glassmorphic dark theme, lab controls, responsive rules
-pcap.js        # zero-dependency standard libpcap (.pcap) binary encoder (Wireshark-compatible)
-app.js         # wire-format builders → interactive labs & scenarios → renderers → UX layer
-test_pcap.js   # unit tests verifying PCAP global/packet headers & byte integrity (runs in CI)
+index.html       # layout, interactive lab controls, topology & chart SVGs, guide modal
+styles.css       # design tokens, glassmorphic dark theme, lab controls, responsive rules
+pcap.js          # zero-dependency standard libpcap (.pcap) binary encoder (Wireshark-compatible)
+routing.js       # L3 Control Plane algorithms: OSPF Dijkstra SPF, RIP Poisoned Reverse, BGP Policy
+app.js           # wire-format builders → interactive labs & scenarios → renderers → UX layer
+test_pcap.js     # 17 unit tests verifying PCAP global/packet headers & byte integrity
+test_routing.js  # 18 unit tests verifying OSPF SPF, RIP loop/poisoning, and BGP decision rules
 ```
 
 ## 🧠 What I learned

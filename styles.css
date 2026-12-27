@@ -907,12 +907,15 @@ kbd {
 
 /* ---------------- 9b. Interactive Lab Controls & Bit-Flip Lab ---------------- */
 .lab-controls {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px;
   padding: 10px 16px;
   background: rgba(8, 13, 25, 0.85);
   border-bottom: 1px solid var(--stroke);
 }
 .lab-controls[hidden] { display: none; }
+.lab-subbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; width: 100%;
+}
+.lab-subbar[hidden] { display: none; }
 .lab-group { display: inline-flex; align-items: center; gap: 8px; }
 .lab-label {
   font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;

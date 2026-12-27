@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Interactive, byte-accurate visualizations &amp; labs for TCP Congestion Control, TCP/UDP, DNS and web caching." />
+  <meta name="description" content="Interactive, byte-accurate visualizations &amp; labs for L3 Routing (OSPF, RIP, BGP), TCP Congestion Control, TCP/UDP, DNS and web caching." />
   <title>Protocol Explorer · Interactive Networking Visualizer</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23c084fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Ccircle cx='9' cy='16' r='3' fill='%23fff'/%3E%3Ccircle cx='23' cy='9' r='3' fill='%23fff'/%3E%3Ccircle cx='23' cy='23' r='3' fill='%23fff'/%3E%3Cpath d='M9 16L23 9M9 16L23 23' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css?v=4" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body>
   <div class="layout">
@@ -50,8 +50,13 @@
           <div id="brand-sub" class="brand-sub"></div>
           <div class="mobile-picker">
             <select id="protocol-select" class="protocol-select" aria-label="Select scenario">
+            <optgroup label="Network Layer (L3) — Routing (Control Plane)">
+              <option value="l3-ospf-ls" selected>Link-State Routing: OSPF &amp; Dijkstra SPF (Interactive · 7 Steps)</option>
+              <option value="l3-rip-dv">Distance-Vector: RIP &amp; Poisoned Reverse (Interactive · Loop Lab)</option>
+              <option value="l3-bgp-path">Inter-AS Routing: BGP Path-Vector &amp; Policy (Interactive · 6 Steps)</option>
+            </optgroup>
             <optgroup label="Transport Layer (L4)">
-              <option value="tcp-congestion" selected>TCP Congestion Control Lab: Tahoe vs Reno (Interactive · 14 RTTs)</option>
+              <option value="tcp-congestion">TCP Congestion Control Lab: Tahoe vs Reno (Interactive · 14 RTTs)</option>
               <option value="tcp-handshake">TCP 3-Way Handshake (4 Nodes · 9 Hops)</option>
               <option value="tcp-retransmit">TCP Reliable Delivery: Packet Loss &amp; Retransmission (4 Nodes · 15 Hops)</option>
               <option value="udp-exchange">UDP Datagram Exchange: Connectionless (4 Nodes · 6 Hops)</option>
@@ -114,56 +119,105 @@
         </div>
 
         <div id="lab-controls" class="lab-controls" hidden>
-          <div class="lab-group">
-            <span class="lab-label">Algorithm</span>
-            <div class="seg" role="group" aria-label="TCP congestion control algorithm">
-              <button id="cc-algo-reno" class="lab-seg-btn active" type="button" data-cc-algo="reno">TCP Reno</button>
-              <button id="cc-algo-tahoe" class="lab-seg-btn" type="button" data-cc-algo="tahoe">TCP Tahoe</button>
+          <!-- TCP Congestion Control Lab Controls -->
+          <div id="lab-cc-bar" class="lab-subbar" hidden>
+            <div class="lab-group">
+              <span class="lab-label">Algorithm</span>
+              <div class="seg" role="group" aria-label="TCP congestion control algorithm">
+                <button id="cc-algo-reno" class="lab-seg-btn active" type="button" data-cc-algo="reno">TCP Reno</button>
+                <button id="cc-algo-tahoe" class="lab-seg-btn" type="button" data-cc-algo="tahoe">TCP Tahoe</button>
+              </div>
+            </div>
+
+            <label class="lab-group">
+              <span class="lab-label">Init ssthresh</span>
+              <input id="cc-ssthresh-slider" class="lab-range" type="range" min="4" max="16" step="1" value="8" />
+              <span id="cc-ssthresh-val" class="lab-val">8 MSS</span>
+            </label>
+
+            <label class="lab-group">
+              <span class="lab-label">3 Dup ACKs</span>
+              <select id="cc-dup-select" class="lab-select" aria-label="Round for 3 duplicate ACKs">
+                <option value="0">None</option>
+                <option value="4">RTT 4</option>
+                <option value="5">RTT 5</option>
+                <option value="6">RTT 6</option>
+                <option value="7">RTT 7</option>
+                <option value="8" selected>RTT 8</option>
+                <option value="9">RTT 9</option>
+                <option value="10">RTT 10</option>
+                <option value="11">RTT 11</option>
+                <option value="12">RTT 12</option>
+              </select>
+            </label>
+
+            <label class="lab-group">
+              <span class="lab-label">Timeout (RTO)</span>
+              <select id="cc-rto-select" class="lab-select" aria-label="Round for RTO timeout">
+                <option value="0">None</option>
+                <option value="5">RTT 5</option>
+                <option value="6">RTT 6</option>
+                <option value="7">RTT 7</option>
+                <option value="8">RTT 8</option>
+                <option value="9">RTT 9</option>
+                <option value="10">RTT 10</option>
+                <option value="11">RTT 11</option>
+                <option value="12" selected>RTT 12</option>
+                <option value="13">RTT 13</option>
+              </select>
+            </label>
+
+            <div class="lab-presets">
+              <button class="lab-chip" type="button" data-cc-preset="reno">Classic Reno</button>
+              <button class="lab-chip" type="button" data-cc-preset="tahoe">Tahoe Drop</button>
+              <button class="lab-chip" type="button" data-cc-preset="clean">No Loss</button>
             </div>
           </div>
 
-          <label class="lab-group">
-            <span class="lab-label">Init ssthresh</span>
-            <input id="cc-ssthresh-slider" class="lab-range" type="range" min="4" max="16" step="1" value="8" />
-            <span id="cc-ssthresh-val" class="lab-val">8 MSS</span>
-          </label>
+          <!-- OSPF Link-State Lab Controls -->
+          <div id="lab-ospf-bar" class="lab-subbar" hidden>
+            <label class="lab-group">
+              <span class="lab-label">Source Router</span>
+              <select id="ospf-src-select" class="lab-select" aria-label="OSPF source router">
+                <option value="u" selected>Router u</option>
+                <option value="v">Router v</option>
+                <option value="w">Router w</option>
+                <option value="x">Router x</option>
+                <option value="y">Router y</option>
+                <option value="z">Router z</option>
+              </select>
+            </label>
 
-          <label class="lab-group">
-            <span class="lab-label">3 Dup ACKs</span>
-            <select id="cc-dup-select" class="lab-select" aria-label="Round for 3 duplicate ACKs">
-              <option value="0">None</option>
-              <option value="4">RTT 4</option>
-              <option value="5">RTT 5</option>
-              <option value="6">RTT 6</option>
-              <option value="7">RTT 7</option>
-              <option value="8" selected>RTT 8</option>
-              <option value="9">RTT 9</option>
-              <option value="10">RTT 10</option>
-              <option value="11">RTT 11</option>
-              <option value="12">RTT 12</option>
-            </select>
-          </label>
+            <div class="lab-group">
+              <span class="lab-label">Topology</span>
+              <div class="seg" role="group" aria-label="OSPF topology preset">
+                <button id="ospf-preset-classic" class="lab-seg-btn active" type="button" data-ospf-preset="classic">Classic Costs</button>
+                <button id="ospf-preset-congested" class="lab-seg-btn" type="button" data-ospf-preset="congested">(x,y) Congested (12)</button>
+                <button id="ospf-preset-fail" class="lab-seg-btn" type="button" data-ospf-preset="fail_ux">Link (u,x) Down</button>
+              </div>
+            </div>
+          </div>
 
-          <label class="lab-group">
-            <span class="lab-label">Timeout (RTO)</span>
-            <select id="cc-rto-select" class="lab-select" aria-label="Round for RTO timeout">
-              <option value="0">None</option>
-              <option value="5">RTT 5</option>
-              <option value="6">RTT 6</option>
-              <option value="7">RTT 7</option>
-              <option value="8">RTT 8</option>
-              <option value="9">RTT 9</option>
-              <option value="10">RTT 10</option>
-              <option value="11">RTT 11</option>
-              <option value="12" selected>RTT 12</option>
-              <option value="13">RTT 13</option>
-            </select>
-          </label>
+          <!-- RIP Distance-Vector Lab Controls -->
+          <div id="lab-rip-bar" class="lab-subbar" hidden>
+            <div class="lab-group">
+              <span class="lab-label">Loop Prevention Mode</span>
+              <div class="seg" role="group" aria-label="RIP mode">
+                <button id="rip-mode-std" class="lab-seg-btn active" type="button" data-rip-mode="std">Standard RIP (Count-to-Infinity Loop!)</button>
+                <button id="rip-mode-pr" class="lab-seg-btn" type="button" data-rip-mode="pr">Poisoned Reverse (Instant Fix)</button>
+              </div>
+            </div>
+          </div>
 
-          <div class="lab-presets">
-            <button class="lab-chip" type="button" data-cc-preset="reno">Classic Reno</button>
-            <button class="lab-chip" type="button" data-cc-preset="tahoe">Tahoe Drop</button>
-            <button class="lab-chip" type="button" data-cc-preset="clean">No Loss</button>
+          <!-- BGP Path-Vector Lab Controls -->
+          <div id="lab-bgp-bar" class="lab-subbar" hidden>
+            <div class="lab-group">
+              <span class="lab-label">AS1 Route Selection Policy</span>
+              <div class="seg" role="group" aria-label="BGP route policy">
+                <button id="bgp-policy-shortest" class="lab-seg-btn active" type="button" data-bgp-policy="shortest">Tie LocalPref → Shortest AS-Path (AS3)</button>
+                <button id="bgp-policy-lp" class="lab-seg-btn" type="button" data-bgp-policy="localpref">High LocalPref=200 → Prefer AS2</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -513,6 +567,27 @@
             </g>
           </g>
 
+          <!-- =============================================================
+               TOPOLOGY E: L3 CONTROL PLANE — ROUTING ALGORITHMS (OSPF / RIP / BGP)
+               ============================================================= -->
+          <g id="topo-l3-routing" style="display:none;">
+            <!-- Left Panel: Interactive AS / Router Graph -->
+            <rect x="14" y="10" width="716" height="260" rx="12" fill="rgba(10, 16, 30, 0.82)" stroke="#24314a" stroke-width="1.2" />
+            <text id="rt-canvas-title" x="30" y="30" fill="#e2e8f0" font-size="10.5" font-weight="700" font-family="monospace">OSPF LINK-STATE TOPOLOGY</text>
+            <text id="rt-canvas-sub" x="714" y="30" text-anchor="end" fill="#94a3b8" font-size="9.5" font-family="monospace">SPT Edges Highlighted in Emerald</text>
+            <g id="rt-edges"></g>
+            <path id="rt-link-0-fwd" class="link-path" d="M 105 145 L 265 222" fill="none" stroke="transparent" stroke-width="3.5" />
+            <path id="rt-link-0-rev" class="link-path" d="M 265 222 L 105 145" fill="none" stroke="transparent" stroke-width="3.5" />
+            <g id="rt-nodes"></g>
+            <g id="rt-extra"></g>
+
+            <!-- Right Panel: Live Forwarding / Distance-Vector / BGP RIB Table -->
+            <rect x="744" y="10" width="362" height="260" rx="12" fill="rgba(10, 16, 30, 0.82)" stroke="#24314a" stroke-width="1.2" />
+            <text id="rt-table-title" x="760" y="30" fill="#fbbf24" font-size="10.5" font-weight="700" font-family="monospace">FORWARDING TABLE</text>
+            <text id="rt-table-badge" x="1090" y="30" text-anchor="end" fill="#94a3b8" font-size="9.5" font-family="monospace">LIVE</text>
+            <g id="rt-table-body"></g>
+          </g>
+
           <!-- ANIMATED TRAVELING PACKET PILL (Shared across all topologies) -->
           <g id="packet-sprite" transform="translate(164, 108)" filter="url(#glow-active)">
             <rect id="packet-pill-bg" x="-42" y="-14" width="84" height="28" rx="14" fill="#38bdf8" stroke="#f8fafc" stroke-width="1.8" />
@@ -669,7 +744,8 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./pcap.js?v=4"></script>
-  <script src="./app.js?v=4"></script>
+  <script src="./pcap.js?v=5"></script>
+  <script src="./routing.js?v=5"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

@@ -548,6 +548,274 @@
     /* =========================================================================
        2. BUILD ALL 17 PROTOCOLS (ROUTER DATA PLANE, TCP, UDP, DNS, WEB CACHE)
        ========================================================================= */
+    /* L3 Control Plane Interactive Lab configurations */
+    const ospfConfig = { source: "u", preset: "classic" };
+    const ripConfig  = { poisonedReverse: false };
+    const bgpConfig  = { policy: "shortest" };
+
+    function buildOspfProtocol(cfg = ospfConfig) {
+      const sim = RoutingEngine.computeOspfSteps(cfg);
+      const nodeIdx = Object.fromEntries(sim.graph.nodes.map((n, i) => [n.id, i]));
+      const nodeById = Object.fromEntries(sim.graph.nodes.map(n => [n.id, n]));
+
+      const hops = sim.steps.map((st, i) => {
+        const srcN = nodeById[st.from] || sim.graph.nodes[0];
+        const dstN = nodeById[st.to] || sim.graph.nodes[1];
+        const payload = buildUdpAppPayload([
+          {
+            name: "OSPF Event",
+            value: st.kind === "lsa" ? `LSA Flood (${sim.graph.label})` : `Dijkstra SPF Lock ${st.current}`,
+            raw: `OSPF:${st.kind.toUpperCase()} SRC=${sim.source} CUR=${st.current} `,
+            desc: st.desc
+          },
+          {
+            name: "Confirmed Set N'",
+            value: `{ ${st.visited.join(", ") || "empty"} }`,
+            raw: `N=[${st.visited.join(",")}]`,
+            desc: "Set of routers whose least-cost path from the source is permanently confirmed."
+          }
+        ], `OSPF Link-State Control Message — Step ${i + 1}`);
+
+        const frame = buildFrame({
+          id: i + 1,
+          phase: st.kind === "lsa" ? 0 : st.kind === "done" ? 2 : 1,
+          phaseColor: st.color,
+          markerId: st.kind === "lsa" ? "arr-amber" : st.kind === "done" ? "arr-green" : "arr-blue",
+          flagClass: st.kind === "lsa" ? "flag-origin" : st.kind === "done" ? "flag-ack" : "flag-syn",
+          protoLabel: "OSPF",
+          hopLabel: `${st.from} → ${st.to}`,
+          linkIndex: 0,
+          dir: "fwd",
+          fromCol: nodeIdx[st.from],
+          toCol: nodeIdx[st.to],
+          srcMac: MACS.ROUTER_LAN,
+          dstMac: MACS.ROUTER_WAN,
+          srcIp: srcN.ip,
+          dstIp: dstN.ip,
+          l4: "udp",
+          srcPort: 8900,
+          dstPort: 8900,
+          ipId: 0x5100 + i,
+          ttl: 1,
+          badgeText: st.badge,
+          pillText: st.pill,
+          info: st.kind === "lsa"
+            ? `LSA DB Sync (${sim.graph.nodes.length} routers)`
+            : `N'={${st.visited.join(",")}} · D(${st.current})=${st.dist[st.current]}`,
+          l7: payload,
+          title: st.title,
+          desc: st.desc
+        });
+        frame.rtStep = st;
+        frame.rtFromPt = { x: srcN.x, y: srcN.y };
+        frame.rtToPt = { x: dstN.x, y: dstN.y };
+        return frame;
+      });
+
+      const colColors = ["#38bdf8", "#818cf8", "#fbbf24", "#c084fc", "#2dd4bf", "#34d399"];
+      const seqCols = sim.graph.nodes.map((n, i) => ({
+        label: `Rtr ${n.id}`,
+        x: 52 + i * 96,
+        color: colColors[i % colColors.length]
+      }));
+
+      return {
+        id: "l3-ospf-ls",
+        topology: "l3-routing",
+        rtMode: "ospf",
+        rtData: sim,
+        seqCols,
+        subtitle: `L3 Control Plane · OSPF Dijkstra SPF from Router ${sim.source} · ${sim.graph.label}`,
+        topoTitle: `Link-State Routing (OSPF / Dijkstra) — Source Router ${sim.source} (${sim.graph.label})`,
+        dimmedNodes: [],
+        phases: [
+          { label: "1. LSA Flood", startHop: 0, color: "#fbbf24" },
+          { label: "2. Dijkstra SPF", startHop: 1, color: "#38bdf8" },
+          { label: "3. Converged", startHop: hops.length - 1, color: "#34d399" }
+        ],
+        hops
+      };
+    }
+
+    function buildRipProtocol(cfg = ripConfig) {
+      const sim = RoutingEngine.computeRipSteps(cfg);
+      const nodeIdx = Object.fromEntries(sim.nodes.map((n, i) => [n.id, i]));
+      const nodeById = Object.fromEntries(sim.nodes.map(n => [n.id, n]));
+
+      const hops = sim.steps.map((st, i) => {
+        const srcN = nodeById[st.from];
+        const dstN = nodeById[st.to];
+        const phase = i === 0 ? 0 : st.loopWarn ? 1 : (i === sim.steps.length - 1 ? 2 : 1);
+        const payload = buildUdpAppPayload([
+          {
+            name: "RIPv2 Vector Update",
+            value: st.advText,
+            raw: `RIP:${st.advText} `,
+            desc: st.desc
+          },
+          {
+            name: "Distance Table (to x)",
+            value: `D_y(x)=${st.dv.y.cost} (via ${st.dv.y.nh}), D_z(x)=${st.dv.z.cost} (via ${st.dv.z.nh})`,
+            raw: `DY=${st.dv.y.cost} DZ=${st.dv.z.cost}`,
+            desc: "Current Bellman-Ford least-cost estimates toward destination x at routers y and z."
+          }
+        ], `RIP Distance-Vector (UDP/520) — Step ${i + 1}`);
+
+        const frame = buildFrame({
+          id: i + 1,
+          phase,
+          phaseColor: st.color,
+          markerId: st.loopWarn ? "arr-red" : i === sim.steps.length - 1 ? "arr-green" : "arr-purple",
+          flagClass: st.loopWarn ? "flag-drop" : i === sim.steps.length - 1 ? "flag-ack" : "flag-synack",
+          protoLabel: "RIP",
+          hopLabel: `Rtr ${st.from} → Rtr ${st.to}`,
+          linkIndex: 0,
+          dir: "fwd",
+          fromCol: nodeIdx[st.from],
+          toCol: nodeIdx[st.to],
+          srcMac: MACS.ROUTER_LAN,
+          dstMac: MACS.ROUTER_WAN,
+          srcIp: srcN.ip,
+          dstIp: dstN.ip,
+          l4: "udp",
+          srcPort: 520,
+          dstPort: 520,
+          ipId: 0x5200 + i,
+          ttl: 1,
+          badgeText: st.badge,
+          pillText: st.pill,
+          info: `${st.advText} · D_y=${st.dv.y.cost}, D_z=${st.dv.z.cost}`,
+          l7: payload,
+          title: st.title,
+          desc: st.desc
+        });
+        frame.rtStep = st;
+        frame.rtFromPt = { x: srcN.x, y: srcN.y };
+        frame.rtToPt = { x: dstN.x, y: dstN.y };
+        return frame;
+      });
+
+      const seqCols = [
+        { label: "Router x", x: 110, color: "#34d399" },
+        { label: "Router y", x: 292, color: "#38bdf8" },
+        { label: "Router z", x: 474, color: "#c084fc" }
+      ];
+
+      return {
+        id: "l3-rip-dv",
+        topology: "l3-routing",
+        rtMode: "rip",
+        rtData: sim,
+        seqCols,
+        subtitle: sim.poisoned
+          ? "L3 Control Plane · RIP with Poisoned Reverse (Zero Loops · 5 Steps)"
+          : "L3 Control Plane · Standard RIP Distance-Vector (Count-to-Infinity Loop!)",
+        topoTitle: sim.poisoned
+          ? "Distance-Vector Routing (RIP) — Poisoned Reverse Prevents Count-to-Infinity"
+          : "Distance-Vector Routing (RIP) — Link Cost 4 → 60 Triggers Count-to-Infinity Loop!",
+        dimmedNodes: [],
+        phases: sim.poisoned
+          ? [
+              { label: "1. Converged", startHop: 0, color: "#34d399" },
+              { label: "2. Poison & Switch", startHop: 1, color: "#c084fc" },
+              { label: "3. Converged (3 Steps)", startHop: hops.length - 1, color: "#34d399" }
+            ]
+          : [
+              { label: "1. Normal (c=4)", startHop: 0, color: "#34d399" },
+              { label: "2. Count-to-Infinity!", startHop: 1, color: "#f43f5e" },
+              { label: "3. t44 End", startHop: hops.length - 1, color: "#fbbf24" }
+            ],
+        hops
+      };
+    }
+
+    function buildBgpProtocol(cfg = bgpConfig) {
+      const sim = RoutingEngine.computeBgpSteps(cfg);
+      const nodeIdx = Object.fromEntries(sim.nodes.map((n, i) => [n.id, i]));
+      const nodeById = Object.fromEntries(sim.nodes.map(n => [n.id, n]));
+
+      const hops = sim.steps.map((st, i) => {
+        const srcN = nodeById[st.from];
+        const dstN = nodeById[st.to];
+        const phase = i < 3 ? 0 : i < 5 ? 1 : 2;
+        const payload = buildUdpAppPayload([
+          {
+            name: "BGP NLRI Prefix",
+            value: sim.prefix,
+            raw: `BGP-UPD NLRI=${sim.prefix} `,
+            desc: "Network Layer Reachability Information advertised in this BGP UPDATE over TCP port 179."
+          },
+          {
+            name: "Path Attributes",
+            value: `AS-PATH=[${st.asPath}] · NEXT-HOP=${st.nextHop} · LP=${st.localPref}`,
+            raw: `AS=[${st.asPath}] LP=${st.localPref}`,
+            desc: "BGP evaluates LOCAL-PREF first (highest wins), then shortest AS-PATH length."
+          }
+        ], `BGP-4 UPDATE (TCP/179) — Step ${i + 1}`);
+
+        const frame = buildFrame({
+          id: i + 1,
+          phase,
+          phaseColor: st.color,
+          markerId: phase === 0 ? "arr-blue" : phase === 1 ? "arr-amber" : "arr-green",
+          flagClass: phase === 0 ? "flag-syn" : phase === 1 ? "flag-origin" : "flag-ack",
+          protoLabel: "BGP",
+          hopLabel: `${st.from} → ${st.to}`,
+          linkIndex: 0,
+          dir: "fwd",
+          fromCol: nodeIdx[st.from],
+          toCol: nodeIdx[st.to],
+          srcMac: MACS.ROUTER_WAN,
+          dstMac: MACS.ISP,
+          srcIp: srcN.ip,
+          dstIp: dstN.ip,
+          l4: "tcp",
+          srcPort: 50179,
+          dstPort: 179,
+          ipId: 0x5300 + i,
+          ttl: 1,
+          seq: 7000 + i * 64,
+          ack: 9001,
+          tcpFlags: 0x18,
+          badgeText: st.badge,
+          pillText: st.pill,
+          info: `NLRI ${sim.prefix} AS-PATH=[${st.asPath}] LP=${st.localPref}`,
+          l7: payload,
+          title: st.title,
+          desc: st.desc
+        });
+        frame.rtStep = st;
+        frame.rtFromPt = { x: srcN.x, y: srcN.y };
+        frame.rtToPt = { x: dstN.x, y: dstN.y };
+        return frame;
+      });
+
+      const seqCols = [
+        { label: "AS1", x: 60, color: "#38bdf8" },
+        { label: "AS2", x: 176, color: "#c084fc" },
+        { label: "AS3", x: 292, color: "#fbbf24" },
+        { label: "AS5", x: 408, color: "#2dd4bf" },
+        { label: "AS4", x: 524, color: "#34d399" }
+      ];
+
+      return {
+        id: "l3-bgp-path",
+        topology: "l3-routing",
+        rtMode: "bgp",
+        rtData: sim,
+        seqCols,
+        subtitle: `L3 Control Plane · BGP-4 eBGP UPDATE (TCP/179) · Policy: ${sim.policy === "localpref" ? "High LocalPref (AS2)" : "Shortest AS-Path (AS3)"}`,
+        topoTitle: `Inter-AS Routing (BGP Path-Vector) — Prefix ${sim.prefix} Policy Decision`,
+        dimmedNodes: [],
+        phases: [
+          { label: "1. Upper Path (AS2)", startHop: 0, color: "#38bdf8" },
+          { label: "2. Lower Path (AS3)", startHop: 3, color: "#fbbf24" },
+          { label: `3. Select ${sim.winner}`, startHop: 5, color: "#34d399" }
+        ],
+        hops
+      };
+    }
+
     /* Interactive TCP Congestion Control Lab configuration */
     const ccConfig = {
       algo: "reno",       // "reno" | "tahoe"
@@ -1701,6 +1969,9 @@
     }
 
     const PROTOCOLS = {
+      "l3-ospf-ls": buildOspfProtocol(ospfConfig),
+      "l3-rip-dv": buildRipProtocol(ripConfig),
+      "l3-bgp-path": buildBgpProtocol(bgpConfig),
       "tcp-congestion": buildTcpCongestionProtocol(ccConfig),
       "tcp-handshake": buildTcpHandshakeProtocol(),
       "tcp-retransmit": buildTcpRetransmitProtocol(),
@@ -1721,7 +1992,7 @@
     const HOP_DURATION_MS = 1450;
 
     const state = {
-      protocolId: "tcp-congestion",
+      protocolId: "l3-ospf-ls",
       hopIndex: 0,
       progress: 0,
       isPlaying: false,
@@ -1767,6 +2038,27 @@
       topoDns: document.getElementById("topo-dns"),
       topoCache: document.getElementById("topo-cache"),
       labControls: document.getElementById("lab-controls"),
+      labCcBar: document.getElementById("lab-cc-bar"),
+      labOspfBar: document.getElementById("lab-ospf-bar"),
+      labRipBar: document.getElementById("lab-rip-bar"),
+      labBgpBar: document.getElementById("lab-bgp-bar"),
+      ospfSrcSelect: document.getElementById("ospf-src-select"),
+      ospfPresetClassic: document.getElementById("ospf-preset-classic"),
+      ospfPresetCongested: document.getElementById("ospf-preset-congested"),
+      ospfPresetFail: document.getElementById("ospf-preset-fail"),
+      ripModeStd: document.getElementById("rip-mode-std"),
+      ripModePr: document.getElementById("rip-mode-pr"),
+      bgpPolicyShortest: document.getElementById("bgp-policy-shortest"),
+      bgpPolicyLp: document.getElementById("bgp-policy-lp"),
+      topoL3Routing: document.getElementById("topo-l3-routing"),
+      rtCanvasTitle: document.getElementById("rt-canvas-title"),
+      rtCanvasSub: document.getElementById("rt-canvas-sub"),
+      rtEdges: document.getElementById("rt-edges"),
+      rtNodes: document.getElementById("rt-nodes"),
+      rtExtra: document.getElementById("rt-extra"),
+      rtTableTitle: document.getElementById("rt-table-title"),
+      rtTableBadge: document.getElementById("rt-table-badge"),
+      rtTableBody: document.getElementById("rt-table-body"),
       topoTcpCc: document.getElementById("topo-tcp-cc"),
       ccChartGrid: document.getElementById("cc-chart-grid"),
       ccSsthreshPath: document.getElementById("cc-ssthresh-path"),
@@ -1851,12 +2143,248 @@
       ],
       "tcp-cc": [
         { fwd: document.getElementById("cc-link-0-fwd"), rev: document.getElementById("cc-link-0-rev"), label: "TCP Sender ↔ Receiver", nodes: [0, 1] }
+      ],
+      "l3-routing": [
+        { fwd: document.getElementById("rt-link-0-fwd"), rev: document.getElementById("rt-link-0-rev"), label: "L3 Control Plane", nodes: [] }
       ]
     };
 
     /* =========================================================================
        5. BADGE STYLING & LIVE DEVICE STATES
        ========================================================================= */
+    function renderL3RoutingStage() {
+      const proto = getProto();
+      const hop = proto.hops[state.hopIndex];
+      const st = hop.rtStep;
+      const mode = proto.rtMode;
+      const data = proto.rtData;
+
+      // Update dynamic animated path between hop's source & target router coordinates
+      const pA = hop.rtFromPt, pB = hop.rtToPt;
+      const mx = (pA.x + pB.x) / 2, my = (pA.y + pB.y) / 2;
+      const dx = pB.x - pA.x, dy = pB.y - pA.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const bend = mode === "rip" ? 26 : 16;
+      const cx = mx - (dy / dist) * bend;
+      const cy = my + (dx / dist) * bend;
+      const pathD = `M ${pA.x} ${pA.y} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${pB.x} ${pB.y}`;
+      TOPO_LINKS["l3-routing"][0].fwd.setAttribute("d", pathD);
+      TOPO_LINKS["l3-routing"][0].rev.setAttribute("d", pathD);
+
+      if (mode === "ospf") {
+        const nodes = data.graph.nodes;
+        const edges = data.graph.edges;
+        const nodeById = Object.fromEntries(nodes.map(n => [n.id, n]));
+        const sptSet = new Set(st.sptEdges);
+        const visSet = new Set(st.visited);
+
+        el.rtCanvasTitle.textContent = `OSPF LINK-STATE TOPOLOGY · SOURCE: ${data.source.toUpperCase()}`;
+        el.rtCanvasSub.textContent = `N' = { ${st.visited.join(", ") || "∅"} }`;
+
+        el.rtEdges.innerHTML = edges.map(e => {
+          const a = nodeById[e.u], b = nodeById[e.v];
+          const k = RoutingEngine.edgeKey(e.u, e.v);
+          const isInspect = k === st.inspectEdge;
+          const isSpt = sptSet.has(k);
+          const col = isInspect ? "#fbbf24" : isSpt ? "#34d399" : "#334155";
+          const sw = isInspect || isSpt ? 3.2 : 1.8;
+          const emx = (a.x + b.x) / 2, emy = (a.y + b.y) / 2;
+          return `
+            <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${sw}" ${isInspect ? 'filter="url(#glow-active)"' : ""} />
+            <rect x="${(emx - 13).toFixed(1)}" y="${(emy - 9).toFixed(1)}" width="26" height="18" rx="5" fill="${isSpt ? "#064e3b" : "#0f172a"}" stroke="${col}" stroke-width="1.2" />
+            <text x="${emx.toFixed(1)}" y="${(emy + 3.5).toFixed(1)}" text-anchor="middle" fill="${isSpt ? "#a7f3d0" : "#cbd5e1"}" font-size="10" font-weight="700" font-family="monospace">${e.w}</text>
+          `;
+        }).join("");
+
+        el.rtNodes.innerHTML = nodes.map(n => {
+          const isCur = n.id === st.current;
+          const isVis = visSet.has(n.id);
+          const isSrc = n.id === data.source;
+          const dVal = st.dist[n.id] === Infinity ? "∞" : String(st.dist[n.id]);
+          const fill = isCur ? "#f59e0b" : isVis ? "#0ea5e9" : "#0f172a";
+          const stroke = isCur ? "#fef3c7" : isSrc ? "#34d399" : isVis ? "#7dd3fc" : "#475569";
+          const txtCol = isCur || isVis ? "#020617" : "#f1f5f9";
+          return `
+            <g transform="translate(${n.x}, ${n.y})">
+              <circle r="21" fill="${fill}" stroke="${stroke}" stroke-width="${isCur || isSrc ? 2.8 : 1.8}" ${isCur ? 'filter="url(#glow-active)"' : ""} />
+              <text y="5" text-anchor="middle" fill="${txtCol}" font-size="13.5" font-weight="800" font-family="monospace">${n.id}</text>
+              <rect x="-22" y="-39" width="44" height="15" rx="4" fill="#0d1526" stroke="${isCur ? "#fbbf24" : "#24314a"}" stroke-width="1" />
+              <text y="-28.5" text-anchor="middle" fill="${isCur ? "#fbbf24" : "#38bdf8"}" font-size="9.5" font-weight="700" font-family="monospace">d=${dVal}</text>
+            </g>
+          `;
+        }).join("");
+        el.rtExtra.innerHTML = "";
+
+        // Right Panel: Forwarding Table for Source Router
+        el.rtTableTitle.textContent = `FORWARDING TABLE (ROUTER ${data.source.toUpperCase()})`;
+        el.rtTableBadge.textContent = `N': ${st.visited.length}/${nodes.length}`;
+        let tbl = `
+          <rect x="758" y="42" width="334" height="22" rx="5" fill="#151e31" />
+          <text x="774" y="57" fill="#64748b" font-size="9.5" font-weight="700" font-family="monospace">DEST</text>
+          <text x="868" y="57" fill="#64748b" font-size="9.5" font-weight="700" font-family="monospace">NEXT HOP</text>
+          <text x="1076" y="57" text-anchor="end" fill="#64748b" font-size="9.5" font-weight="700" font-family="monospace">MIN COST</text>
+        `;
+        st.tableRows.forEach((row, idx) => {
+          const y = 72 + idx * 30;
+          const isCur = row.dest === st.current;
+          const isLocked = visSet.has(row.dest);
+          const costStr = row.cost === Infinity ? "∞" : String(row.cost);
+          tbl += `
+            <rect x="758" y="${y}" width="334" height="25" rx="6" fill="${isCur ? "rgba(251,191,36,0.16)" : isLocked ? "rgba(52,211,153,0.08)" : "rgba(15,23,42,0.55)"}" stroke="${isCur ? "#fbbf24" : isLocked ? "rgba(52,211,153,0.3)" : "#1e293b"}" stroke-width="1" />
+            <text x="774" y="${y + 16}" fill="#f1f5f9" font-size="11" font-weight="700" font-family="monospace">Router ${row.dest}</text>
+            <text x="868" y="${y + 16}" fill="${row.nextHop === "Local" ? "#34d399" : row.nextHop === "—" ? "#64748b" : "#38bdf8"}" font-size="11" font-weight="700" font-family="monospace">${row.nextHop === "Local" ? "Local" : row.nextHop === "—" ? "—" : `→ ${row.nextHop}`}</text>
+            <text x="1076" y="${y + 16}" text-anchor="end" fill="${isCur ? "#fbbf24" : isLocked ? "#34d399" : "#94a3b8"}" font-size="11" font-weight="800" font-family="monospace">${costStr}</text>
+          `;
+        });
+        el.rtTableBody.innerHTML = tbl;
+      } else if (mode === "rip") {
+        const nodes = data.nodes;
+        const nodeById = Object.fromEntries(nodes.map(n => [n.id, n]));
+        el.rtCanvasTitle.textContent = data.poisoned ? "RIP DISTANCE-VECTOR · POISONED REVERSE" : "RIP DISTANCE-VECTOR · STANDARD (NO POISONING)";
+        el.rtCanvasSub.textContent = st.loopWarn ? "⚠ COUNT-TO-INFINITY LOOP!" : "Target Destination: Router x";
+
+        el.rtEdges.innerHTML = st.edges.map(e => {
+          const a = nodeById[e.u], b = nodeById[e.v];
+          const isBad = e.highlight;
+          const col = isBad ? "#f43f5e" : "#475569";
+          const emx = (a.x + b.x) / 2, emy = (a.y + b.y) / 2;
+          return `
+            <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${isBad ? 3.2 : 2.2}" ${isBad ? 'stroke-dasharray="6 4"' : ""} />
+            <rect x="${(emx - 22).toFixed(1)}" y="${(emy - 11).toFixed(1)}" width="44" height="22" rx="6" fill="${isBad ? "#4c0519" : "#0f172a"}" stroke="${col}" stroke-width="1.3" />
+            <text x="${emx.toFixed(1)}" y="${(emy + 4).toFixed(1)}" text-anchor="middle" fill="${isBad ? "#fda4af" : "#e2e8f0"}" font-size="11" font-weight="800" font-family="monospace">${isBad ? "60!" : e.w}</text>
+          `;
+        }).join("");
+
+        el.rtNodes.innerHTML = nodes.map(n => {
+          const dv = st.dv[n.id];
+          const isSender = n.id === st.from;
+          const stroke = n.id === "x" ? "#34d399" : isSender ? hop.phaseColor : "#38bdf8";
+          return `
+            <g transform="translate(${n.x}, ${n.y})">
+              <circle r="24" fill="#0f172a" stroke="${stroke}" stroke-width="${isSender ? 3 : 2}" ${isSender ? 'filter="url(#glow-active)"' : ""} />
+              <text y="5" text-anchor="middle" fill="#f8fafc" font-size="14" font-weight="800" font-family="monospace">${n.id}</text>
+              <rect x="-46" y="30" width="92" height="19" rx="5" fill="#0d1526" stroke="${stroke}" stroke-width="1" />
+              <text y="43" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="monospace">D(x)=${dv.cost} (${dv.nh})</text>
+            </g>
+          `;
+        }).join("");
+
+        el.rtExtra.innerHTML = st.loopWarn
+          ? `<rect x="28" y="232" width="380" height="24" rx="6" fill="rgba(244,63,94,0.18)" stroke="#f43f5e" stroke-width="1.2" />
+             <text x="218" y="248" text-anchor="middle" fill="#fda4af" font-size="10" font-weight="800" font-family="monospace">⚠ ROUTING LOOP: y → z → y (COUNTING TO INFINITY!)</text>`
+          : data.poisoned
+          ? `<rect x="28" y="232" width="360" height="24" rx="6" fill="rgba(192,132,252,0.16)" stroke="#c084fc" stroke-width="1.2" />
+             <text x="208" y="248" text-anchor="middle" fill="#e9d5ff" font-size="10" font-weight="800" font-family="monospace">✓ POISONED REVERSE: ADVERTISE ∞ BACK TO NEXT HOP</text>`
+          : "";
+
+        // Right Panel: Distance Vector Table for all 3 routers
+        el.rtTableTitle.textContent = "DISTANCE VECTOR TABLES (TO x)";
+        el.rtTableBadge.textContent = data.poisoned ? "POISONED REV" : "STANDARD RIP";
+        const rows = [
+          { r: "x", cost: st.dv.x.cost, nh: st.dv.x.nh, note: "Destination (Local)" },
+          { r: "y", cost: st.dv.y.cost, nh: st.dv.y.nh, note: st.dv.y.poisonedToZ ? "Tells z: D_y(x) = ∞" : `Via ${st.dv.y.nh}` },
+          { r: "z", cost: st.dv.z.cost, nh: st.dv.z.nh, note: st.dv.z.poisonedToY ? "Tells y: D_z(x) = ∞" : `Via ${st.dv.z.nh}` }
+        ];
+        let tbl = `
+          <rect x="758" y="42" width="334" height="22" rx="5" fill="#151e31" />
+          <text x="772" y="57" fill="#64748b" font-size="9.5" font-weight="700" font-family="monospace">ROUTER</text>
+          <text x="844" y="57" fill="#64748b" font-size="9.5" font-weight="700" font-family="monospace">D(x)</text>
+          <text x="904" y="57" fill="#64748b" font-size="9.5" font-weight="700" font-family="monospace">NEXT HOP</text>
+          <text x="1080" y="57" text-anchor="end" fill="#64748b" font-size="9.5" font-weight="700" font-family="monospace">STATUS</text>
+        `;
+        rows.forEach((row, idx) => {
+          const y = 74 + idx * 42;
+          const isHot = row.r === st.from;
+          const col = st.loopWarn && row.r !== "x" ? "#f43f5e" : isHot ? hop.phaseColor : "#334155";
+          tbl += `
+            <rect x="758" y="${y}" width="334" height="34" rx="7" fill="${isHot ? "rgba(56,189,248,0.12)" : "rgba(15,23,42,0.55)"}" stroke="${col}" stroke-width="1.2" />
+            <text x="772" y="${y + 21}" fill="#f8fafc" font-size="11.5" font-weight="800" font-family="monospace">Rtr ${row.r}</text>
+            <text x="844" y="${y + 21}" fill="${st.loopWarn && row.r !== "x" ? "#fda4af" : "#34d399"}" font-size="12" font-weight="800" font-family="monospace">${row.cost}</text>
+            <text x="904" y="${y + 21}" fill="#38bdf8" font-size="11" font-weight="700" font-family="monospace">${row.nh}</text>
+            <text x="1080" y="${y + 21}" text-anchor="end" fill="#94a3b8" font-size="9.5" font-family="monospace">${row.note}</text>
+          `;
+        });
+        tbl += `
+          <rect x="758" y="208" width="334" height="46" rx="7" fill="#0d1526" stroke="#24314a" stroke-width="1" />
+          <text x="772" y="226" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">ACTIVE RIPv2 MESSAGE (UDP PORT 520)</text>
+          <text x="772" y="244" fill="${hop.phaseColor}" font-size="11" font-weight="800" font-family="monospace">${st.advText}</text>
+        `;
+        el.rtTableBody.innerHTML = tbl;
+      } else {
+        // BGP Path-Vector across 5 Autonomous Systems
+        const nodes = data.nodes;
+        const nodeById = Object.fromEntries(nodes.map(n => [n.id, n]));
+        const isFinal = state.hopIndex === proto.hops.length - 1;
+        const winEdges = new Set(
+          data.winner === "AS2"
+            ? ["AS1-AS2", "AS2-AS5", "AS4-AS5"]
+            : ["AS1-AS3", "AS3-AS4"]
+        );
+
+        el.rtCanvasTitle.textContent = `BGP-4 INTER-AS ROUTING · PREFIX ${data.prefix}`;
+        el.rtCanvasSub.textContent = `Policy: ${data.policy === "localpref" ? "High LocalPref (AS2=200)" : "Shortest AS-Path"}`;
+
+        el.rtEdges.innerHTML = data.edges.map(e => {
+          const a = nodeById[e.u], b = nodeById[e.v];
+          const k = RoutingEngine.edgeKey(e.u, e.v);
+          const isWin = isFinal && winEdges.has(k);
+          const col = isWin ? "#34d399" : "#334155";
+          return `
+            <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${isWin ? 3.5 : 2}" stroke-dasharray="${isWin ? "" : "5 4"}" ${isWin ? 'filter="url(#glow-active)"' : ""} />
+          `;
+        }).join("");
+
+        el.rtNodes.innerHTML = nodes.map(n => {
+          const isHot = n.id === st.from || n.id === st.to;
+          const isOrig = n.id === "AS4";
+          const isWinner = isFinal && n.id === data.winner;
+          const stroke = isWinner ? "#34d399" : isOrig ? "#34d399" : n.id === "AS1" ? "#38bdf8" : n.id === "AS2" ? "#c084fc" : n.id === "AS3" ? "#fbbf24" : "#2dd4bf";
+          return `
+            <g transform="translate(${n.x}, ${n.y})">
+              <rect x="-34" y="-22" width="68" height="44" rx="14" fill="#0f172a" stroke="${stroke}" stroke-width="${isHot || isWinner ? 3 : 1.8}" ${isHot || isWinner ? 'filter="url(#glow-active)"' : ""} />
+              <text y="3" text-anchor="middle" fill="#f8fafc" font-size="12.5" font-weight="800" font-family="monospace">${n.id}</text>
+              <text y="16" text-anchor="middle" fill="#94a3b8" font-size="8.2" font-family="monospace">${isOrig ? "Origin" : n.id === "AS1" ? "Chooser" : "Transit"}</text>
+            </g>
+          `;
+        }).join("");
+
+        el.rtExtra.innerHTML = `
+          <rect x="524" y="230" width="192" height="22" rx="6" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1" />
+          <text x="620" y="245" text-anchor="middle" fill="#a7f3d0" font-size="9.5" font-weight="700" font-family="monospace">NLRI: ${data.prefix}</text>
+        `;
+
+        // Right Panel: AS1 BGP RIB Table
+        el.rtTableTitle.textContent = `AS1 BGP RIB (${data.prefix})`;
+        el.rtTableBadge.textContent = isFinal ? `★ BEST: ${data.winner}` : "RECEIVING";
+        let tbl = `
+          <rect x="758" y="42" width="334" height="22" rx="5" fill="#151e31" />
+          <text x="770" y="57" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">VIA</text>
+          <text x="814" y="57" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">AS-PATH</text>
+          <text x="974" y="57" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">LP</text>
+          <text x="1082" y="57" text-anchor="end" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">STATUS</text>
+        `;
+        st.rib.forEach((row, idx) => {
+          const y = 74 + idx * 46;
+          const col = row.selected ? "#34d399" : "#334155";
+          tbl += `
+            <rect x="758" y="${y}" width="334" height="38" rx="7" fill="${row.selected ? "rgba(52,211,153,0.12)" : "rgba(15,23,42,0.55)"}" stroke="${col}" stroke-width="1.2" />
+            <text x="770" y="${y + 23}" fill="#f8fafc" font-size="11" font-weight="800" font-family="monospace">${row.via}</text>
+            <text x="814" y="${y + 23}" fill="#e2e8f0" font-size="10.2" font-weight="600" font-family="monospace">${row.path}</text>
+            <text x="974" y="${y + 23}" fill="${row.lp > 100 ? "#fbbf24" : "#94a3b8"}" font-size="11" font-weight="800" font-family="monospace">${row.lp}</text>
+            <text x="1082" y="${y + 23}" text-anchor="end" fill="${row.selected ? "#34d399" : "#64748b"}" font-size="10" font-weight="800" font-family="monospace">${row.status}</text>
+          `;
+        });
+        tbl += `
+          <rect x="758" y="182" width="334" height="72" rx="7" fill="#0d1526" stroke="#24314a" stroke-width="1" />
+          <text x="772" y="200" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">BGP DECISION PRIORITY (RFC 4271)</text>
+          <text x="772" y="218" fill="#fbbf24" font-size="10" font-weight="700" font-family="monospace">1. Highest LOCAL-PREF (Policy)</text>
+          <text x="772" y="234" fill="#38bdf8" font-size="10" font-weight="700" font-family="monospace">2. Shortest AS-PATH Length</text>
+          <text x="772" y="248" fill="#94a3b8" font-size="9.5" font-family="monospace">3. Closest NEXT-HOP (Hot-Potato)</text>
+        `;
+        el.rtTableBody.innerHTML = tbl;
+      }
+    }
+
     function renderTcpCcChart() {
       const proto = getProto();
       const hops = proto.hops;
@@ -1994,7 +2522,9 @@
       const h = state.hopIndex;
       const p = state.progress;
 
-      if (proto.topology === "tcp-cc") {
+      if (proto.topology === "l3-routing") {
+        // Already rendered prior to packet-sprite path interpolation
+      } else if (proto.topology === "tcp-cc") {
         renderTcpCcChart();
       } else if (proto.topology === "4node") {
         if (proto.id === "tcp-handshake") {
@@ -2154,18 +2684,26 @@
       el.brandSub.textContent = proto.subtitle;
       el.topologyTitle.textContent = proto.topoTitle;
       el.seqPanelTitle.textContent =
-        proto.topology === "tcp-cc" ? "2-Column RTT Diagram"
+        proto.topology === "l3-routing" ? `${proto.seqCols.length}-Column Routing Diagram`
+        : proto.topology === "tcp-cc" ? "2-Column RTT Diagram"
         : proto.topology === "4node" ? "4-Column Sequence Diagram"
         : proto.topology === "dns" ? "5-Column Sequence Diagram"
         : "6-Column Sequence Diagram";
-      const unitPlural = proto.topology === "tcp-cc" ? "RTTs" : proto.topology === "dns" ? "Steps" : "Hops";
+      const unitPlural = proto.topology === "tcp-cc" ? "RTTs" : (proto.topology === "dns" || proto.topology === "l3-routing") ? "Steps" : "Hops";
       el.capturePanelTitle.textContent = `Packet Capture Table (${hops.length} ${unitPlural})`;
 
-      el.labControls.hidden      = proto.topology !== "tcp-cc";
-      el.topoTcpCc.style.display = proto.topology === "tcp-cc" ? "block" : "none";
-      el.topo4Node.style.display = proto.topology === "4node"  ? "block" : "none";
-      el.topoDns.style.display   = proto.topology === "dns"    ? "block" : "none";
-      el.topoCache.style.display = proto.topology === "cache"  ? "block" : "none";
+      const hasLab = proto.topology === "tcp-cc" || proto.topology === "l3-routing";
+      el.labControls.hidden = !hasLab;
+      el.labCcBar.hidden    = proto.id !== "tcp-congestion";
+      el.labOspfBar.hidden  = proto.id !== "l3-ospf-ls";
+      el.labRipBar.hidden   = proto.id !== "l3-rip-dv";
+      el.labBgpBar.hidden   = proto.id !== "l3-bgp-path";
+
+      el.topoL3Routing.style.display = proto.topology === "l3-routing" ? "block" : "none";
+      el.topoTcpCc.style.display     = proto.topology === "tcp-cc"     ? "block" : "none";
+      el.topo4Node.style.display     = proto.topology === "4node"      ? "block" : "none";
+      el.topoDns.style.display       = proto.topology === "dns"        ? "block" : "none";
+      el.topoCache.style.display     = proto.topology === "cache"      ? "block" : "none";
 
       if (proto.topology === "4node") {
         const isUdp = proto.transportMode === "udp";
@@ -2222,9 +2760,10 @@
       const links = TOPO_LINKS[proto.topology];
       const linkObj = links[hop.linkIndex];
       const activePath = hop.dir === "fwd" ? linkObj.fwd : linkObj.rev;
-      const prefix = proto.topology === "tcp-cc" ? "cc" : proto.topology === "4node" ? "t4" : proto.topology === "dns" ? "td" : "tc";
-      const nodeCount = proto.topology === "tcp-cc" ? 2 : proto.topology === "4node" ? 4 : proto.topology === "dns" ? 5 : 6;
-      const unitLbl = proto.topology === "tcp-cc" ? "RTT" : proto.topology === "dns" ? "Step" : "Hop";
+      const prefix = proto.topology === "l3-routing" ? "rt" : proto.topology === "tcp-cc" ? "cc" : proto.topology === "4node" ? "t4" : proto.topology === "dns" ? "td" : "tc";
+      const nodeCount = proto.topology === "l3-routing" ? 0 : proto.topology === "tcp-cc" ? 2 : proto.topology === "4node" ? 4 : proto.topology === "dns" ? 5 : 6;
+      const unitLbl = proto.topology === "tcp-cc" ? "RTT" : (proto.topology === "dns" || proto.topology === "l3-routing") ? "Step" : "Hop";
+      if (proto.topology === "l3-routing") renderL3RoutingStage();
 
       // 1. Highlight active link
       links.forEach((l, idx) => {
@@ -2316,7 +2855,9 @@
       const proto = getProto();
       const hops = proto.hops;
 
-      const cols = proto.topology === "tcp-cc"
+      const cols = proto.topology === "l3-routing"
+        ? proto.seqCols
+        : proto.topology === "tcp-cc"
         ? [
             { label: "TCP Sender", x: 150, color: "#38bdf8" },
             { label: "TCP Receiver", x: 434, color: "#34d399" }
@@ -2345,7 +2886,7 @@
             { label: "Origin", x: 532, color: "#fbbf24" }
           ];
 
-      const colW = proto.topology === "tcp-cc" ? 124 : proto.topology === "4node" ? 104 : proto.topology === "dns" ? 90 : 78;
+      const colW = proto.topology === "l3-routing" ? (proto.seqCols.length <= 3 ? 114 : proto.seqCols.length === 5 ? 86 : 74) : proto.topology === "tcp-cc" ? 124 : proto.topology === "4node" ? 104 : proto.topology === "dns" ? 90 : 78;
       const rowH = 26;
       const svgH = Math.max(270, 52 + hops.length * rowH);
       el.seqSvg.setAttribute("viewBox", `0 0 584 ${svgH}`);
@@ -2929,6 +3470,7 @@
 
     // Order matters: cache groups mention "DNS" too, so match them first.
     const GROUP_META = [
+      { match: /Control Plane/i, short: "Routing (Control Plane)", tag: "L3", tone: "amber" },
       { match: /Transport/i,     short: "Transport · TCP & UDP",   tag: "L4", tone: "emerald" },
       { match: /Transparent/i,   short: "Web Cache · Transparent", tag: "L7", tone: "teal" },
       { match: /Explicit/i,      short: "Web Cache · Explicit",    tag: "L7", tone: "teal" },
@@ -3169,6 +3711,59 @@
       el.ccRoundDots.addEventListener("click", e => {
         const dot = e.target.closest("[data-cc-round]");
         if (dot) selectHopAndPause(parseInt(dot.dataset.ccRound, 10), 1);
+      });
+
+
+      // L3 Control Plane Interactive Lab Controls (OSPF, RIP, BGP)
+      function rebuildL3Protocol(id) {
+        if (id === "l3-ospf-ls") PROTOCOLS[id] = buildOspfProtocol(ospfConfig);
+        else if (id === "l3-rip-dv") PROTOCOLS[id] = buildRipProtocol(ripConfig);
+        else if (id === "l3-bgp-path") PROTOCOLS[id] = buildBgpProtocol(bgpConfig);
+        if (state.protocolId !== id) return;
+        const hops = getHops();
+        state.hopIndex = Math.min(state.hopIndex, hops.length - 1);
+        state.selectedHopIndex = state.hopIndex;
+        state.lockedRange = null;
+        state.flippedBytes = {};
+        lastCaptureKey = null;
+        renderProtocolChrome();
+        renderSimulationViews();
+        renderInspector();
+      }
+
+      el.ospfSrcSelect.addEventListener("change", () => {
+        ospfConfig.source = el.ospfSrcSelect.value;
+        state.hopIndex = 0; state.progress = 0;
+        rebuildL3Protocol("l3-ospf-ls");
+      });
+
+      [el.ospfPresetClassic, el.ospfPresetCongested, el.ospfPresetFail].forEach(btn => {
+        btn.addEventListener("click", () => {
+          ospfConfig.preset = btn.dataset.ospfPreset;
+          [el.ospfPresetClassic, el.ospfPresetCongested, el.ospfPresetFail].forEach(b => b.classList.toggle("active", b === btn));
+          state.hopIndex = 0; state.progress = 0;
+          rebuildL3Protocol("l3-ospf-ls");
+        });
+      });
+
+      [el.ripModeStd, el.ripModePr].forEach(btn => {
+        btn.addEventListener("click", () => {
+          ripConfig.poisonedReverse = btn.dataset.ripMode === "pr";
+          el.ripModeStd.classList.toggle("active", !ripConfig.poisonedReverse);
+          el.ripModePr.classList.toggle("active", ripConfig.poisonedReverse);
+          state.hopIndex = 0; state.progress = 0;
+          rebuildL3Protocol("l3-rip-dv");
+        });
+      });
+
+      [el.bgpPolicyShortest, el.bgpPolicyLp].forEach(btn => {
+        btn.addEventListener("click", () => {
+          bgpConfig.policy = btn.dataset.bgpPolicy;
+          el.bgpPolicyShortest.classList.toggle("active", bgpConfig.policy === "shortest");
+          el.bgpPolicyLp.classList.toggle("active", bgpConfig.policy === "localpref");
+          state.hopIndex = 0; state.progress = 0;
+          rebuildL3Protocol("l3-bgp-path");
+        });
       });
 
       // Live Hex Bit-Flip Checksum Lab toggle & reset
