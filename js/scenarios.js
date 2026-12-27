@@ -16,11 +16,11 @@
        ========================================================================= */
     function buildUrlJourneyProtocol() {
       const nodes = [
-        { id: "Browser", role: "192.168.1.42", mac: "AA:BB:CC:11:22:33", x: 88,  y: 145, color: "#38bdf8" },
-        { id: "Local DNS", role: "192.168.1.53", mac: "UDP/53 Cache",    x: 268, y: 66,  color: "#fb7185" },
-        { id: "Gateway NAT", role: "192.168.1.1", mac: "WAN 203.0.113.5", x: 268, y: 222, color: "#fbbf24" },
-        { id: "Internet", role: "ISP Backbone", mac: "Transit ASNs",      x: 462, y: 145, color: "#818cf8" },
-        { id: "example.com", role: "93.184.216.34", mac: "HTTPS :443",    x: 642, y: 145, color: "#34d399" }
+        { id: "Browser", role: "192.168.1.42", mac: "AA:BB:CC:11:22:33", x: 88,  y: 132, color: "#38bdf8" },
+        { id: "Local DNS", role: "192.168.1.53", mac: "UDP/53 Cache",    x: 268, y: 72,  color: "#fb7185" },
+        { id: "Gateway NAT", role: "192.168.1.1", mac: "WAN 203.0.113.5", x: 268, y: 192, color: "#fbbf24" },
+        { id: "Internet", role: "ISP Backbone", mac: "Transit ASNs",      x: 462, y: 132, color: "#818cf8" },
+        { id: "example.com", role: "93.184.216.34", mac: "HTTPS :443",    x: 642, y: 132, color: "#34d399" }
       ];
       const edges = [
         { u: "Browser", v: "Local DNS", port: "LAN" },
@@ -261,10 +261,10 @@
 
     function buildArpProtocol() {
       const nodes = [
-        { id: "Host A", role: "192.168.1.42", mac: "AA:BB:CC:11:22:33", x: 112, y: 145, color: "#38bdf8" },
-        { id: "L2 Switch", role: "LAN Bridge", mac: "Ports 1–3", x: 360, y: 145, color: "#c084fc", isSwitch: true },
-        { id: "Host B", role: "192.168.1.20", mac: "AA:BB:CC:22:33:44", x: 610, y: 68, color: "#94a3b8" },
-        { id: "Gateway", role: "192.168.1.1", mac: "DE:AD:BE:EF:00:01", x: 610, y: 222, color: "#fbbf24" }
+        { id: "Host A", role: "192.168.1.42", mac: "AA:BB:CC:11:22:33", x: 112, y: 132, color: "#38bdf8" },
+        { id: "L2 Switch", role: "LAN Bridge", mac: "Ports 1–3", x: 360, y: 132, color: "#c084fc", isSwitch: true },
+        { id: "Host B", role: "192.168.1.20", mac: "AA:BB:CC:22:33:44", x: 610, y: 72, color: "#94a3b8" },
+        { id: "Gateway", role: "192.168.1.1", mac: "DE:AD:BE:EF:00:01", x: 610, y: 192, color: "#fbbf24" }
       ];
       const edges = [
         { u: "Host A", v: "L2 Switch", port: "P1" },
@@ -500,10 +500,10 @@
     function buildSwitchLearningProtocol(cfg = switchConfig) {
       const warm = !!(cfg && cfg.prelearned);
       const nodes = [
-        { id: "Host A", role: "Port 1 · ..:11:22:33", mac: "AA:BB:CC:11:22:33", x: 112, y: 145, color: "#38bdf8" },
-        { id: "L2 Switch", role: "Self-Learning", mac: "3-Port Bridge", x: 365, y: 145, color: "#c084fc", isSwitch: true },
-        { id: "Host B", role: "Port 2 · ..:22:33:44", mac: "AA:BB:CC:22:33:44", x: 610, y: 68, color: "#fbbf24" },
-        { id: "Host C", role: "Port 3 · ..:33:44:55", mac: "AA:BB:CC:33:44:55", x: 610, y: 222, color: "#34d399" }
+        { id: "Host A", role: "Port 1 · ..:11:22:33", mac: "AA:BB:CC:11:22:33", x: 112, y: 132, color: "#38bdf8" },
+        { id: "L2 Switch", role: "Self-Learning", mac: "3-Port Bridge", x: 365, y: 132, color: "#c084fc", isSwitch: true },
+        { id: "Host B", role: "Port 2 · ..:22:33:44", mac: "AA:BB:CC:22:33:44", x: 610, y: 72, color: "#fbbf24" },
+        { id: "Host C", role: "Port 3 · ..:33:44:55", mac: "AA:BB:CC:33:44:55", x: 610, y: 192, color: "#34d399" }
       ];
       const edges = [
         { u: "Host A", v: "L2 Switch", port: "Port 1" },

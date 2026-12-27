@@ -196,38 +196,70 @@
       const data = proto.l2Data;
       const byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
 
-      // Dynamic animated path between active LAN nodes
-      const pA = hop.rtFromPt, pB = hop.rtToPt;
-      const mx = (pA.x + pB.x) / 2, my = (pA.y + pB.y) / 2;
-      const dx = pB.x - pA.x, dy = pB.y - pA.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const bend = pA.y === pB.y ? -22 : 16;
-      const cx = mx - (dy / dist) * bend;
-      const cy = my + (dx / dist) * bend;
-      const pathD = `M ${pA.x} ${pA.y} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${pB.x} ${pB.y}`;
-      TOPO_LINKS["l2-lan"][0].fwd.setAttribute("d", pathD);
-      TOPO_LINKS["l2-lan"][0].rev.setAttribute("d", pathD);
+      // Find exact multi-hop topology path from st.from -> st.to via BFS over data.edges
+      const adj = {};
+      data.nodes.forEach(n => { adj[n.id] = []; });
+      data.edges.forEach(e => { adj[e.u].push(e.v); adj[e.v].push(e.u); });
+      const queue = [[st.from]];
+      const seen = new Set([st.from]);
+      let routeNodes = [st.from, st.to];
+      while (queue.length) {
+        const curPath = queue.shift();
+        const last = curPath[curPath.length - 1];
+        if (last === st.to) { routeNodes = curPath; break; }
+        for (const nxt of (adj[last] || [])) {
+          if (!seen.has(nxt)) { seen.add(nxt); queue.push([...curPath, nxt]); }
+        }
+      }
 
-      // Draw LAN links
+      // Build polyline path along exact graph edges (or gentle arc for single-hop)
+      let pathD = "";
+      if (routeNodes.length === 2) {
+        const pA = byId[routeNodes[0]], pB = byId[routeNodes[1]];
+        const mx = (pA.x + pB.x) / 2, my = (pA.y + pB.y) / 2;
+        const dx = pB.x - pA.x, dy = pB.y - pA.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const bend = pA.y === pB.y ? -14 : 0;
+        const cx = mx - (dy / dist) * bend;
+        const cy = my + (dx / dist) * bend;
+        pathD = bend === 0
+          ? `M ${pA.x} ${pA.y} L ${pB.x} ${pB.y}`
+          : `M ${pA.x} ${pA.y} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${pB.x} ${pB.y}`;
+      } else {
+        pathD = routeNodes.map((id, i) => `${i === 0 ? "M" : "L"} ${byId[id].x} ${byId[id].y}`).join(" ");
+      }
+      TOPO_LINKS["l2-lan"][0].fwd.setAttribute("d", pathD);
+      TOPO_LINKS["l2-lan"][0].rev.setAttribute("d", "");
+
+      // Highlight every physical link traversed along routeNodes
+      const activePairs = new Set();
+      for (let i = 0; i < routeNodes.length - 1; i++) {
+        activePairs.add(`${routeNodes[i]}|${routeNodes[i + 1]}`);
+        activePairs.add(`${routeNodes[i + 1]}|${routeNodes[i]}`);
+      }
+      const routeNodeSet = new Set(routeNodes);
+
+      // Draw LAN / End-to-End links
       el.rtEdges.innerHTML = data.edges.map(e => {
         const a = byId[e.u], b = byId[e.v];
         const emx = (a.x + b.x) / 2, emy = (a.y + b.y) / 2;
-        const isActive = (e.u === st.from && e.v === st.to) || (e.v === st.from && e.u === st.to);
+        const isActive = activePairs.has(`${e.u}|${e.v}`);
         const col = isActive ? hop.phaseColor : "#334155";
         return `
           <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${isActive ? 3.2 : 2}" stroke-dasharray="${isActive ? "" : "5 4"}" />
-          <rect x="${(emx - 20).toFixed(1)}" y="${(emy - 9).toFixed(1)}" width="40" height="17" rx="4" fill="#0f172a" stroke="${col}" stroke-width="1" />
-          <text x="${emx.toFixed(1)}" y="${(emy + 3).toFixed(1)}" text-anchor="middle" fill="${isActive ? hop.phaseColor : "#94a3b8"}" font-size="8.8" font-weight="700" font-family="monospace">${e.port}</text>
+          <rect x="${(emx - 22).toFixed(1)}" y="${(emy - 9).toFixed(1)}" width="44" height="17" rx="4" fill="#0f172a" stroke="${col}" stroke-width="1" />
+          <text x="${emx.toFixed(1)}" y="${(emy + 3).toFixed(1)}" text-anchor="middle" fill="${isActive ? hop.phaseColor : "#94a3b8"}" font-size="8.6" font-weight="700" font-family="monospace">${e.port}</text>
         `;
       }).join("");
 
-      // Draw LAN hosts & central Switch
+      // Draw LAN hosts & intermediate nodes
       el.rtNodes.innerHTML = data.nodes.map(n => {
-        const isHot = n.id === st.from || n.id === st.to;
+        const isEndpoint = n.id === st.from || n.id === st.to;
+        const isOnPath = routeNodeSet.has(n.id);
         if (n.isSwitch) {
           return `
             <g transform="translate(${n.x}, ${n.y})">
-              <rect x="-44" y="-24" width="88" height="48" rx="10" fill="#0f172a" stroke="${isHot ? hop.phaseColor : n.color}" stroke-width="${isHot ? 2.8 : 2}" ${isHot ? 'filter="url(#glow-active)"' : ""} />
+              <rect x="-44" y="-24" width="88" height="48" rx="10" fill="#0f172a" stroke="${isOnPath ? hop.phaseColor : n.color}" stroke-width="${isEndpoint ? 2.8 : isOnPath ? 2.4 : 1.8}" ${isEndpoint ? 'filter="url(#glow-active)"' : ""} />
               <text y="-2" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="800" font-family="monospace">${n.id}</text>
               <text y="13" text-anchor="middle" fill="#c084fc" font-size="8.8" font-family="monospace">${n.role}</text>
             </g>
@@ -235,7 +267,7 @@
         }
         return `
           <g transform="translate(${n.x}, ${n.y})">
-            <rect x="-56" y="-26" width="112" height="52" rx="11" fill="#0f172a" stroke="${isHot ? hop.phaseColor : n.color}" stroke-width="${isHot ? 2.8 : 1.8}" ${isHot ? 'filter="url(#glow-active)"' : ""} />
+            <rect x="-56" y="-26" width="112" height="52" rx="11" fill="#0f172a" stroke="${isEndpoint ? hop.phaseColor : isOnPath ? n.color : n.color}" stroke-width="${isEndpoint ? 2.8 : isOnPath ? 2.3 : 1.8}" ${isEndpoint ? 'filter="url(#glow-active)"' : ""} />
             <text y="-7" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="800" font-family="monospace">${n.id}</text>
             <text y="6" text-anchor="middle" fill="${n.color}" font-size="9" font-weight="700" font-family="monospace">${n.role}</text>
             <text y="18" text-anchor="middle" fill="#64748b" font-size="8" font-family="monospace">${n.mac}</text>
@@ -250,8 +282,8 @@
         const stageCols  = ["#f472b6", "#fb7185", "#38bdf8", "#c084fc", "#34d399"];
         const stageVals  = [st.summary.arp, st.summary.dns, st.summary.tcp, st.summary.tls, st.summary.http];
         el.rtExtra.innerHTML = `
-          <rect x="26" y="232" width="430" height="24" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
-          <text x="241" y="248" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="monospace">ACTIVE LAYER: ${stageNames[st.stage]} · ${hop.badgeText}</text>
+          <rect x="26" y="240" width="430" height="22" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="241" y="254.5" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="monospace">ACTIVE LAYER: ${stageNames[st.stage]} · ${hop.badgeText}</text>
         `;
         el.rtTableTitle.textContent = "FULL-STACK JOURNEY CHECKLIST";
         el.rtTableBadge.textContent = `STAGE ${st.stage + 1} / 5`;
@@ -271,8 +303,8 @@
         el.rtCanvasTitle.textContent = "LAYER 2 LAN · ARP (RFC 826 · ETHERTYPE 0x0806)";
         el.rtCanvasSub.textContent = "Broadcast FF:FF:FF:FF:FF:FF → Unicast Reply";
         el.rtExtra.innerHTML = `
-          <rect x="26" y="230" width="440" height="24" rx="6" fill="rgba(244,114,182,0.12)" stroke="#f472b6" stroke-width="1" />
-          <text x="246" y="246" text-anchor="middle" fill="#fbcfe8" font-size="9.5" font-weight="700" font-family="monospace">${st.banner}</text>
+          <rect x="26" y="240" width="440" height="22" rx="6" fill="rgba(244,114,182,0.12)" stroke="#f472b6" stroke-width="1" />
+          <text x="246" y="254.5" text-anchor="middle" fill="#fbcfe8" font-size="9.5" font-weight="700" font-family="monospace">${st.banner}</text>
         `;
         el.rtTableTitle.textContent = "ARP CACHE TABLE (IP → MAC)";
         el.rtTableBadge.textContent = `${st.arpTable.length} ENTRY`;
@@ -311,8 +343,8 @@
         el.rtCanvasTitle.textContent = "DHCP DORA BOOTSTRAPPING · UDP PORTS 68 ↔ 67";
         el.rtCanvasSub.textContent = `Client State: ${l.state}`;
         el.rtExtra.innerHTML = `
-          <rect x="26" y="230" width="440" height="24" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
-          <text x="246" y="246" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="monospace">DORA: Discover (Bcast) → Offer → Request (Bcast) → ACK</text>
+          <rect x="26" y="240" width="440" height="22" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="246" y="254.5" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="monospace">DORA: Discover (Bcast) → Offer → Request (Bcast) → ACK</text>
         `;
         el.rtTableTitle.textContent = "CLIENT INTERFACE & DHCP LEASE";
         el.rtTableBadge.textContent = l.state;
@@ -337,8 +369,8 @@
         el.rtCanvasTitle.textContent = "ETHERNET L2 SWITCH · SELF-LEARNING MAC TABLE";
         el.rtCanvasSub.textContent = data.warm ? "Warm Table (0 Floods)" : "Cold Start (Learn → Flood → Unicast)";
         el.rtExtra.innerHTML = `
-          <rect x="26" y="230" width="468" height="24" rx="6" fill="rgba(192,132,252,0.14)" stroke="${hop.phaseColor}" stroke-width="1" />
-          <text x="260" y="246" text-anchor="middle" fill="#f1f5f9" font-size="9.5" font-weight="700" font-family="monospace">${st.action}</text>
+          <rect x="26" y="240" width="468" height="22" rx="6" fill="rgba(192,132,252,0.14)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="260" y="254.5" text-anchor="middle" fill="#f1f5f9" font-size="9.5" font-weight="700" font-family="monospace">${st.action}</text>
         `;
         el.rtTableTitle.textContent = "SWITCH MAC FORWARDING TABLE";
         el.rtTableBadge.textContent = `${st.macTable.length} / 3 LEARNED`;
@@ -386,7 +418,7 @@
       const cy = my + (dx / dist) * bend;
       const pathD = `M ${pA.x} ${pA.y} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${pB.x} ${pB.y}`;
       TOPO_LINKS["l3-routing"][0].fwd.setAttribute("d", pathD);
-      TOPO_LINKS["l3-routing"][0].rev.setAttribute("d", pathD);
+      TOPO_LINKS["l3-routing"][0].rev.setAttribute("d", "");
 
       if (mode === "ospf") {
         const nodes = data.graph.nodes;
@@ -1014,14 +1046,15 @@
       if (proto.topology === "l3-routing") renderL3RoutingStage();
       else if (proto.topology === "l2-lan") renderL2LanStage();
 
-      // 1. Highlight active link
+      // 1. Highlight active link (keep dynamic L2/L3 reverse helper invisible so no ghost line draws over the route)
+      const isDynamicRoute = proto.topology === "l3-routing" || proto.topology === "l2-lan";
       links.forEach((l, idx) => {
         [l.fwd, l.rev].forEach(p => {
-          p.setAttribute("stroke", "#2a3852");
+          p.setAttribute("stroke", isDynamicRoute ? "none" : "#2a3852");
           p.setAttribute("stroke-width", "2.5");
         });
         if (idx === hop.linkIndex) {
-          activePath.setAttribute("stroke", hop.phaseColor);
+          activePath.setAttribute("stroke", isDynamicRoute && proto.topology === "l2-lan" ? "none" : hop.phaseColor);
           activePath.setAttribute("stroke-width", "3.8");
         }
       });
