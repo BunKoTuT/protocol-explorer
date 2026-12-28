@@ -9,8 +9,8 @@
 [![CI](https://github.com/BunKoTuT/protocol-explorer/actions/workflows/ci.yml/badge.svg)](https://github.com/BunKoTuT/protocol-explorer/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-38bdf8?style=flat&logo=githubpages)](https://bunkotut.github.io/protocol-explorer/)
 ![Scenarios](https://img.shields.io/badge/scenarios-23%20interactive%20labs-c084fc)
-![Tests](https://img.shields.io/badge/assertions-1%2C367%20passing-34d399)
-![Zero Dependencies](https://img.shields.io/badge/dependencies-0%20(Vanilla%20JS%20%2B%20SVG)-fbbf24)
+![Tests](https://img.shields.io/badge/assertions-1%2C400%2B%20passing-34d399)
+![No Build Step](https://img.shields.io/badge/build-No%20Build%20Step%20·%203D%20via%20Three.js-fbbf24)
 
 👉 **[Launch Interactive Demo](https://bunkotut.github.io/protocol-explorer/)** · [Full-Stack URL Journey](https://bunkotut.github.io/protocol-explorer/#url-journey) · [TCP Congestion Lab](https://bunkotut.github.io/protocol-explorer/#tcp-congestion) · [IPv4 Fragmentation Lab](https://bunkotut.github.io/protocol-explorer/#l3-ipv4-frag) · [ICMP Traceroute Lab](https://bunkotut.github.io/protocol-explorer/#l3-traceroute)
 
@@ -94,18 +94,21 @@
 
 ---
 
-## 🏗️ Modular Zero-Build Architecture
+## 🏗️ Modular No-Build Architecture
+
+> **No build step:** The core 2D engine, wire encoders, `.pcap` exporter, and routing algorithms are 100% Vanilla JS + SVG. **Three.js** is loaded lazily from CDN **only** for the optional interactive 3D diorama view (with automatic graceful 2D fallback offline).
 
 ```mermaid
 flowchart LR
     W["js/wire.js\nRFC Frame Builders & Checksums"] --> S["js/scenarios.js\n23 Scenarios & Interactive Labs"]
     R["js/routing.js\nOSPF Dijkstra · RIP · BGP"] --> S
-    S --> A["app.js\nState Store · SVG Engine · Bit-Flip Inspector"]
+    S --> A["app.js\nState Store · 2D SVG · Bit-Flip Inspector"]
     A <--> P["js/pcap.js\nLibpcap (.pcap) Binary Encoder"]
+    A <--> T["js/stage3d.js\nOptional Three.js 3D Diorama"]
     A --> UI["index.html + styles.css\n4 Synced Views & Lab Guide"]
 ```
 
-All `js/*.js` modules use zero-dependency UMD wrappers, so they load directly in the browser via GitHub Pages **and** execute natively in Node.js (GitHub Actions CI) and macOS JavaScriptCore for unit testing.
+All `js/*.js` modules use UMD wrappers, so they load directly in the browser via GitHub Pages **and** execute natively in Node.js (GitHub Actions CI) and macOS JavaScriptCore for unit testing.
 
 ```
 protocol-explorer/
@@ -118,11 +121,11 @@ protocol-explorer/
 │   ├── routing.js              # L3 Control Plane algorithms (OSPF SPF, RIP, BGP)
 │   └── scenarios.js            # All 23 protocol scenarios & interactive lab builders
 ├── tests/
-│   ├── test_wire.js            # 1,331 assertions: RFC 791/792/826/1071, bit-flip & full-23 sweep
+│   ├── test_wire.js            # 1,412 assertions: RFC 791/792/826/1071, TCP Seq/Ack & full-23 sweep
 │   ├── test_pcap.js            # 18 assertions: libpcap headers, microsecond rollover, E2E capture
 │   └── test_routing.js         # 18 assertions: Dijkstra SPF, RIP loops vs Poisoned Reverse, BGP
 ├── docs/                       # High-res showcase screenshots
-└── .github/workflows/ci.yml    # Automated syntax, 1,367-assertion test suite & DOM ID checks
+└── .github/workflows/ci.yml    # Automated syntax, 1,448-assertion test suite & DOM ID checks
 ```
 
 ---
@@ -137,7 +140,7 @@ cd protocol-explorer
 python3 -m http.server 8000
 # Open http://localhost:8000
 
-# Run full 1,367-assertion test suite (Node.js)
+# Run full 1,448-assertion test suite (Node.js)
 node tests/test_wire.js && node tests/test_pcap.js && node tests/test_routing.js
 ```
 
@@ -145,4 +148,4 @@ node tests/test_wire.js && node tests/test_pcap.js && node tests/test_routing.js
 
 - Implementing real wire-level protocol framing (Ethernet II, RFC 826 ARP, RFC 791 IPv4 fragmentation offsets, RFC 792 ICMP quoted headers, RFC 1035 DNS label encoding, and RFC 1071 checksums with/without IPv4 pseudo-headers).
 - Simulating L3 control-plane algorithms (Dijkstra SPF, Bellman-Ford Count-to-Infinity vs. Poisoned Reverse, BGP LocalPref policy selection) and L4 congestion control (TCP Tahoe vs. Reno `cwnd` sawtooth) deterministically from live user inputs.
-- Engineering a zero-dependency client-side `.pcap` binary encoder verified against Wireshark and backed by a 1,367-assertion GitHub Actions CI suite.
+- Engineering a zero-dependency client-side `.pcap` binary encoder verified against Wireshark and backed by a 1,448-assertion GitHub Actions CI suite.

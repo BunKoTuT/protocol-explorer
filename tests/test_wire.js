@@ -198,6 +198,43 @@ function verifyL4Checksum(bytes) {
   assert(totalFrames >= 197, "Swept at least 197 wire-accurate frames across 23 scenarios");
 }
 
+// 10. TCP Sequence & Acknowledgment Byte-Stream Invariant across ALL non-CC TCP scenarios
+{
+  const all = Scenarios.createAllProtocols();
+  for (const [id, proto] of Object.entries(all)) {
+    if (id === "tcp-congestion") continue;
+    const flows = {};
+    for (const h of proto.hops) {
+      const et = (h.bytes[12] << 8) | h.bytes[13];
+      if (et !== 0x0800 || h.bytes[23] !== 6) continue;
+      const sp = (h.bytes[34] << 8) | h.bytes[35];
+      const dp = (h.bytes[36] << 8) | h.bytes[37];
+      const seq = ((h.bytes[38] << 24) | (h.bytes[39] << 16) | (h.bytes[40] << 8) | h.bytes[41]) >>> 0;
+      const ack = ((h.bytes[42] << 24) | (h.bytes[43] << 16) | (h.bytes[44] << 8) | h.bytes[45]) >>> 0;
+      const flags = h.bytes[47];
+      const payloadLen = h.bytes.length - 54;
+      const synFin = ((flags & 0x02) ? 1 : 0) + ((flags & 0x01) ? 1 : 0);
+      const nextSeq = seq + payloadLen + synFin;
+      const pairKey = [sp, dp].sort((a, b) => a - b).join("-");
+      if (!flows[pairKey]) flows[pairKey] = {};
+      if ((flags & 0x10) && flows[pairKey][String(dp)] !== undefined) {
+        assert(
+          ack === flows[pairKey][String(dp)],
+          `${id}#${h.id} (${h.badgeText}): TCP ack=${ack} must equal peer nextSeq=${flows[pairKey][String(dp)]}`
+        );
+      }
+      if (!h.dropped && (flows[pairKey][String(sp)] === undefined || nextSeq > flows[pairKey][String(sp)])) {
+        flows[pairKey][String(sp)] = nextSeq;
+      }
+    }
+  }
+  // Explicit transparent proxy assertions: Gateway MAC (DE:AD:BE:EF:00:01) & exact Ack=1067 (1001 + 66B GET)
+  const th = all["cache-transparent-hit"];
+  assert(th.hops[2].bytes.slice(0, 6).every((b, i) => b === Wire.MACS.ROUTER_LAN[i]), "Transparent Cache HIT Hop 3 Dst MAC must be Default Gateway MAC");
+  const thAck = ((th.hops[6].bytes[42] << 24) | (th.hops[6].bytes[43] << 16) | (th.hops[6].bytes[44] << 8) | th.hops[6].bytes[45]) >>> 0;
+  assert(thAck === 1067, "Transparent Cache HIT Hop 7 200 OK Ack must be 1067 (1001 + 66B GET), got " + thAck);
+}
+
 if (typeof print === "function") {
   print("All " + passed + " Wire & Scenario assertions passed!");
 } else {

@@ -44,6 +44,11 @@
       const https200 = buildUdpAppPayload([
         { name: "Encrypted Response", value: "AEAD(HTTP/2 200 OK · <html>...)", raw: "AEAD[200 OK <h1>Example</h1>]", desc: "Encrypted HTML document delivered over TLS 1.3; browser decrypts, parses DOM, and paints the page!" }
       ], "HTTPS — Encrypted 200 OK (Rendered)");
+      const ujCSeq1 = 1001;
+      const ujCSeq2 = ujCSeq1 + tlsCh.bytes.length;
+      const ujCSeq3 = ujCSeq2 + httpsGet.bytes.length;
+      const ujSSeq1 = 5001;
+      const ujSSeq2 = ujSSeq1 + tlsSh.bytes.length;
 
       const raw = [
         // Phase 0: L2 ARP (Steps 1-2)
@@ -185,7 +190,7 @@
             id: 10, phase: 3, phaseColor: "#c084fc", markerId: "arr-purple", flagClass: "flag-synack", protoLabel: "TLS 1.3",
             hopLabel: "example.com → Browser", linkIndex: 0, dir: "fwd", fromCol: 4, toCol: 0,
             srcMac: MACS.ROUTER_LAN, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
-            l4: "tcp", srcPort: 443, dstPort: 51234, ipId: 0xaa0a, ttl: 56, seq: 5001, ack: 1027, tcpFlags: 0x18,
+            l4: "tcp", srcPort: 443, dstPort: 51234, ipId: 0xaa0a, ttl: 56, seq: ujSSeq1, ack: ujCSeq2, tcpFlags: 0x18,
             badgeText: "TLS {Cert}", pillText: "10. ServerHello + {Cert}",
             info: "ServerHello (X25519) + Encrypted {Certificate, Finished}", l7: tlsSh,
             title: "Stage 4 (TLS 1.3) · Step 10: ServerHello + Encrypted Certificate & Session Keys",
@@ -200,7 +205,7 @@
             id: 11, phase: 4, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-http", protoLabel: "HTTPS",
             hopLabel: "Browser → example.com", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 4,
             srcMac: MACS.EDGE, dstMac: MACS.SERVER, srcIp: IPS.ROUTER_WAN, dstIp: IPS.SERVER,
-            l4: "tcp", srcPort: 51234, dstPort: 443, ipId: 0xaa0b, ttl: 56, seq: 1027, ack: 5031, tcpFlags: 0x18,
+            l4: "tcp", srcPort: 51234, dstPort: 443, ipId: 0xaa0b, ttl: 56, seq: ujCSeq2, ack: ujSSeq2, tcpFlags: 0x18,
             badgeText: "HTTPS GET", pillText: "11. {Fin} + GET /",
             info: "Encrypted {Client Finished} + AEAD(GET / HTTP/2)", l7: httpsGet,
             title: "Stage 5 (HTTPS) · Step 11: Client Sends {Finished} + Encrypted GET /",
@@ -214,7 +219,7 @@
             id: 12, phase: 4, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "HTTPS",
             hopLabel: "example.com → Browser", linkIndex: 0, dir: "fwd", fromCol: 4, toCol: 0,
             srcMac: MACS.ROUTER_LAN, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
-            l4: "tcp", srcPort: 443, dstPort: 51234, ipId: 0xaa0c, ttl: 56, seq: 5031, ack: 1056, tcpFlags: 0x18,
+            l4: "tcp", srcPort: 443, dstPort: 51234, ipId: 0xaa0c, ttl: 56, seq: ujSSeq2, ack: ujCSeq3, tcpFlags: 0x18,
             badgeText: "200 OK ✓", pillText: "12. 200 OK · Rendered!",
             info: "Encrypted HTTP/2 200 OK (HTML) → Browser Decrypts & Renders DOM!", l7: https200,
             title: "Stage 5 (Page Rendered!) · Step 12: Encrypted 200 OK → DOM Parsed & Painted!",
@@ -1576,6 +1581,9 @@
         { name: "Encrypted App Data", value: "AEAD(GET /index.html HTTP/2)", raw: "AEAD_GCM[GET /]", desc: "Client piggybacks its first encrypted HTTPS request right behind Finished — achieving true 1-RTT HTTPS!" }
       ], "TLS 1.3 Record — Finished + Application Data");
 
+      const tlsClientNext = 1001 + clientHello.bytes.length;
+      const tlsServerNext = 5001 + serverHello.bytes.length;
+
       const hops = [
         ...buildThreeHopTrip({
           startId: 1, direction: "out", targetNode: "server", phase: 0, phaseColor: "#38bdf8", markerId: "arr-blue",
@@ -1588,7 +1596,7 @@
         ...buildThreeHopTrip({
           startId: 4, direction: "in", targetNode: "server", phase: 1, phaseColor: "#c084fc", markerId: "arr-purple",
           flagClass: "flag-synack", protoLabel: "TLS 1.3", l4: "tcp", clientPort: 51234, targetPort: 443,
-          ipId: 0x7e01, seq: 5001, ack: 1041, tcpFlags: 0x18, badgeText: "ServerHello+", pillText: "ServerHello + {Cert,Fin}",
+          ipId: 0x7e01, seq: 5001, ack: tlsClientNext, tcpFlags: 0x18, badgeText: "ServerHello+", pillText: "ServerHello + {Cert,Fin}",
           info: "ServerHello (X25519) + Encrypted {Cert, Verify, Finished}", l7: serverHello,
           titlePrefix: "Phase 2 (ServerHello + Encrypted Auth)",
           descBase: "Server computes the ECDHE shared secret, sends ServerHello + its X25519 share, and encrypts its Certificate + Finished in the same flight!"
@@ -1596,7 +1604,7 @@
         ...buildThreeHopTrip({
           startId: 7, direction: "out", targetNode: "server", phase: 2, phaseColor: "#34d399", markerId: "arr-green",
           flagClass: "flag-ack", protoLabel: "TLS 1.3", l4: "tcp", clientPort: 51234, targetPort: 443,
-          ipId: 0x1e02, seq: 1041, ack: 5041, tcpFlags: 0x18, badgeText: "Fin + AppData", pillText: "{Finished + GET /}",
+          ipId: 0x1e02, seq: tlsClientNext, ack: tlsServerNext, tcpFlags: 0x18, badgeText: "Fin + AppData", pillText: "{Finished + GET /}",
           info: "Encrypted {Finished} + AEAD Application Data (1-RTT Complete!)", l7: clientFinished,
           titlePrefix: "Phase 3 (1-RTT Complete + Encrypted HTTP)",
           descBase: "Client verifies the certificate and sends {Finished} alongside encrypted HTTP application data — full forward-secret HTTPS in just 1 RTT!"
@@ -2135,7 +2143,7 @@
           id: 5, phase: 2, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "HTTP",
           hopLabel: "Local Cache → Client", linkIndex: 0, dir: "rev", fromCol: 1, toCol: 0,
           srcMac: MACS.LOCAL_CACHE, dstMac: MACS.CLIENT, srcIp: IPS.LOCAL_CACHE, dstIp: IPS.CLIENT,
-          l4: "tcp", srcPort: 8080, dstPort: 52100, ipId: 0x6005, ttl: 64, seq: 5001, ack: 1082, tcpFlags: 0x18,
+          l4: "tcp", srcPort: 8080, dstPort: 52100, ipId: 0x6005, ttl: 64, seq: 5001, ack: 1001 + httpProxyGet.bytes.length, tcpFlags: 0x18,
           badgeText: "200 HIT", pillText: "200 OK · HIT", info: "HTTP/1.1 200 OK (X-Cache: HIT, Age: 18)", l7: http200Hit,
           title: "Phase 3 (200 OK · HIT) · Hop 5: Local Web Cache → Client",
           desc: "Local Web Cache immediately returns 200 OK (X-Cache: HIT) over LAN. Local DNS, Router, Internet, and Origin HTTP Server are all completely bypassed!"
@@ -2273,7 +2281,7 @@
         ...buildThreeHopTrip({
           startId: 19, direction: "in", targetNode: "server", sourceNode: "local-cache",
           phase: 4, phaseColor: "#fbbf24", markerId: "arr-amber", flagClass: "flag-origin", protoLabel: "HTTP",
-          l4: "tcp", clientPort: 44010, targetPort: 80, ipId: 0x7302, seq: 8001, ack: 2070, tcpFlags: 0x18,
+          l4: "tcp", clientPort: 44010, targetPort: 80, ipId: 0x7302, seq: 8001, ack: 2001 + httpOriginGet.bytes.length, tcpFlags: 0x18,
           badgeText: "ORIGIN 200", pillText: "ORIGIN 200 OK", info: "HTTP/1.1 200 OK (max-age=60, ETag)", l7: httpOrigin200,
           titlePrefix: "Phase 5 (Origin HTTP 200)", descBase: "Origin returns 200 OK with HTML body. On arrival, Local Web Cache stores a copy locally (Cached: Age 0s)."
         }),
@@ -2282,7 +2290,7 @@
           id: 22, phase: 5, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "HTTP",
           hopLabel: "Local Cache → Client", linkIndex: 0, dir: "rev", fromCol: 1, toCol: 0,
           srcMac: MACS.LOCAL_CACHE, dstMac: MACS.CLIENT, srcIp: IPS.LOCAL_CACHE, dstIp: IPS.CLIENT,
-          l4: "tcp", srcPort: 8080, dstPort: 52100, ipId: 0x7401, ttl: 64, seq: 5001, ack: 1082, tcpFlags: 0x18,
+          l4: "tcp", srcPort: 8080, dstPort: 52100, ipId: 0x7401, ttl: 64, seq: 5001, ack: 1001 + httpProxyGet.bytes.length, tcpFlags: 0x18,
           badgeText: "200 MISS", pillText: "200 OK · MISS", info: "HTTP/1.1 200 OK (X-Cache: MISS, Cached!)", l7: httpClient200,
           title: "Phase 6 (200 OK → Client) · Hop 22: Local Web Cache → Client",
           desc: "Local Web Cache forwards 200 OK (X-Cache: MISS) to the browser on LAN. The object is now cached locally so the next request will be a fast Cache HIT!"
@@ -2343,52 +2351,53 @@
           desc: "Local DNS Server finds example.com already in its DNS cache and immediately returns 93.184.216.34 to the Client."
         }),
         // Phase 1: Client <-> Local Cache Transparent TCP Handshake (Hops 3..5)
+        // Client addresses L2 frames to its Default Gateway MAC (DE:AD:BE:EF:00:01); the inline bridge / router PBR or WCCP intercepts TCP/80 transparently!
         buildFrame({
           id: 3, phase: 1, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "TCP",
           hopLabel: "Client → Local Cache", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 1,
-          srcMac: MACS.CLIENT, dstMac: MACS.LOCAL_CACHE, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
+          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
           l4: "tcp", srcPort: 52100, dstPort: 80, ipId: 0x8003, ttl: 64, seq: 1000, ack: 0, tcpFlags: 0x02,
-          badgeText: "SYN", pillText: "TCP SYN (:80)", info: "52100 → 80 [SYN] Dst 93.184.216.34 (Intercepted)",
-          title: "Phase 2 (Intercepted TCP) · Hop 3: Client → Local Web Cache (SYN to :80)",
-          desc: "Client sends TCP SYN addressed to Origin IP 93.184.216.34:80. The LAN transparently intercepts port-80 traffic and directs it to the Local Web Cache."
+          badgeText: "SYN", pillText: "TCP SYN (:80)", info: "52100 → 80 [SYN] Dst 93.184.216.34 (PBR/WCCP Intercept)",
+          title: "Phase 2 (Intercepted TCP) · Hop 3: Client Sends SYN to Gateway MAC → Intercepted by Cache",
+          desc: "Unaware of the proxy, the Client addresses this Ethernet frame to its Default Gateway MAC (DE:AD:BE:EF:00:01) with Dst IP 93.184.216.34:80. Policy-Based Routing (PBR) / WCCP on the router — or an inline L2 transparent bridge (e.g. Linux TPROXY) — intercepts port-80 frames and redirects them to the Local Web Cache."
         }),
         buildFrame({
           id: 4, phase: 1, phaseColor: "#c084fc", markerId: "arr-purple", flagClass: "flag-synack", protoLabel: "TCP",
           hopLabel: "Local Cache → Client", linkIndex: 0, dir: "rev", fromCol: 1, toCol: 0,
-          srcMac: MACS.LOCAL_CACHE, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
+          srcMac: MACS.ROUTER_LAN, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
           l4: "tcp", srcPort: 80, dstPort: 52100, ipId: 0x8004, ttl: 64, seq: 5000, ack: 1001, tcpFlags: 0x12,
-          badgeText: "SYN, ACK", pillText: "SYN-ACK (:80)", info: "80 → 52100 [SYN, ACK] Src 93.184.216.34 (Proxy)",
-          title: "Phase 2 (Intercepted TCP) · Hop 4: Local Web Cache → Client (SYN-ACK)",
-          desc: "Local Web Cache transparently terminates the TCP handshake on behalf of 93.184.216.34:80 and replies with SYN-ACK on LAN."
+          badgeText: "SYN, ACK", pillText: "SYN-ACK (:80)", info: "80 → 52100 [SYN, ACK] Src 93.184.216.34 (Transparent Proxy)",
+          title: "Phase 2 (Intercepted TCP) · Hop 4: Local Web Cache Replies SYN-ACK (Spoofing Origin IP)",
+          desc: "Local Web Cache transparently terminates the TCP handshake on behalf of 93.184.216.34:80 (using Gateway MAC DE:AD:BE:EF:00:01 on the return L2 frame via TPROXY/inline bridge) so the Client thinks Origin answered."
         }),
         buildFrame({
           id: 5, phase: 1, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "TCP",
           hopLabel: "Client → Local Cache", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 1,
-          srcMac: MACS.CLIENT, dstMac: MACS.LOCAL_CACHE, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
+          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
           l4: "tcp", srcPort: 52100, dstPort: 80, ipId: 0x8005, ttl: 64, seq: 1001, ack: 5001, tcpFlags: 0x10,
-          badgeText: "ACK", pillText: "TCP ACK", info: "52100 → 80 [ACK] Seq=1001 Ack=5001",
-          title: "Phase 2 (Intercepted TCP) · Hop 5: Client → Local Web Cache (ACK)",
-          desc: "Client believes its TCP connection to 93.184.216.34:80 is ESTABLISHED, while actually connected to the Local Web Cache."
+          badgeText: "ACK", pillText: "TCP ACK", info: "52100 → 80 [ACK] Seq=1001 Ack=5001 (Dst MAC = Gateway)",
+          title: "Phase 2 (Intercepted TCP) · Hop 5: Client → Local Web Cache (ACK via Gateway MAC)",
+          desc: "Client completes the handshake addressed to Default Gateway MAC (DE:AD:BE:EF:00:01), which the inline bridge / PBR policy forwards to the Local Web Cache."
         }),
         // Phase 2: HTTP GET -> Cache HIT (Hop 6)
         buildFrame({
           id: 6, phase: 2, phaseColor: "#2dd4bf", markerId: "arr-teal", flagClass: "flag-http", protoLabel: "HTTP",
           hopLabel: "Client → Local Cache", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 1,
-          srcMac: MACS.CLIENT, dstMac: MACS.LOCAL_CACHE, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
+          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
           l4: "tcp", srcPort: 52100, dstPort: 80, ipId: 0x8006, ttl: 64, seq: 1001, ack: 5001, tcpFlags: 0x18,
-          badgeText: "GET", pillText: "HTTP GET", info: "GET /index.html HTTP/1.1 (Intercepted → HIT!)", l7: httpDirectGet,
-          title: "Phase 3 (HTTP GET) · Hop 6: Client → Local Web Cache",
-          desc: "Client sends a standard origin-form GET /index.html. Local Web Cache inspects the Host header and path → CACHE HIT (Fresh, Age: 18s)!"
+          badgeText: "GET", pillText: "HTTP GET", info: `GET /index.html HTTP/1.1 (${httpDirectGet.bytes.length}B · Intercepted → HIT!)`, l7: httpDirectGet,
+          title: "Phase 3 (HTTP GET) · Hop 6: Client → Local Web Cache (Intercepted Port 80)",
+          desc: `Client sends a ${httpDirectGet.bytes.length}-byte origin-form GET /index.html (Seq=1001, Dst MAC = Gateway). The intercepted Local Web Cache checks the Host header and path → CACHE HIT (Fresh, Age: 18s)!`
         }),
         // Phase 3: 200 OK · HIT (Hop 7)
         buildFrame({
           id: 7, phase: 3, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "HTTP",
           hopLabel: "Local Cache → Client", linkIndex: 0, dir: "rev", fromCol: 1, toCol: 0,
-          srcMac: MACS.LOCAL_CACHE, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
-          l4: "tcp", srcPort: 80, dstPort: 52100, ipId: 0x8007, ttl: 64, seq: 5001, ack: 1068, tcpFlags: 0x18,
-          badgeText: "200 HIT", pillText: "200 OK · HIT", info: "HTTP/1.1 200 OK (X-Cache: HIT, Age: 18)", l7: http200Hit,
+          srcMac: MACS.ROUTER_LAN, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
+          l4: "tcp", srcPort: 80, dstPort: 52100, ipId: 0x8007, ttl: 64, seq: 5001, ack: 1001 + httpDirectGet.bytes.length, tcpFlags: 0x18,
+          badgeText: "200 HIT", pillText: "200 OK · HIT", info: `HTTP/1.1 200 OK (X-Cache: HIT · Ack=${1001 + httpDirectGet.bytes.length})`, l7: http200Hit,
           title: "Phase 4 (200 OK · HIT) · Hop 7: Local Web Cache → Client",
-          desc: "Local Web Cache serves 200 OK (X-Cache: HIT) directly over LAN. Router, Internet, and Origin HTTP Server are completely bypassed!"
+          desc: `Local Web Cache serves 200 OK (X-Cache: HIT, Ack=${1001 + httpDirectGet.bytes.length} = 1001 + ${httpDirectGet.bytes.length}B GET) directly on LAN. WAN Router transit, Internet, and Origin HTTP Server are completely bypassed!`
         })
       ];
 
@@ -2452,42 +2461,43 @@
           desc: "Local DNS resolves example.com (via the DNS hierarchy) and returns Origin IP 93.184.216.34 to the Client."
         }),
         // Phase 1: Client <-> Local Cache Transparent TCP Handshake (Hops 3..5)
+        // Client addresses L2 frames to its Default Gateway MAC (DE:AD:BE:EF:00:01); PBR/WCCP or an inline bridge intercepts TCP/80!
         buildFrame({
           id: 3, phase: 1, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "TCP",
           hopLabel: "Client → Local Cache", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 1,
-          srcMac: MACS.CLIENT, dstMac: MACS.LOCAL_CACHE, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
+          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
           l4: "tcp", srcPort: 52100, dstPort: 80, ipId: 0x9003, ttl: 64, seq: 1000, ack: 0, tcpFlags: 0x02,
-          badgeText: "SYN", pillText: "TCP SYN (:80)", info: "52100 → 80 [SYN] Dst 93.184.216.34 (Intercepted)",
-          title: "Phase 2 (Intercepted TCP) · Hop 3: Client → Local Web Cache (SYN to :80)",
-          desc: "Client initiates TCP toward 93.184.216.34:80, which is transparently intercepted on the LAN by the Local Web Cache."
+          badgeText: "SYN", pillText: "TCP SYN (:80)", info: "52100 → 80 [SYN] Dst 93.184.216.34 (PBR/WCCP Intercept)",
+          title: "Phase 2 (Intercepted TCP) · Hop 3: Client Sends SYN to Gateway MAC → Intercepted by Cache",
+          desc: "Client addresses its L2 Ethernet frame to Default Gateway MAC (DE:AD:BE:EF:00:01) targeting 93.184.216.34:80. Policy-Based Routing (PBR) / WCCP on the router (or an inline L2 transparent bridge with TPROXY) intercepts TCP/80 and redirects it to the Local Web Cache."
         }),
         buildFrame({
           id: 4, phase: 1, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-synack", protoLabel: "TCP",
           hopLabel: "Local Cache → Client", linkIndex: 0, dir: "rev", fromCol: 1, toCol: 0,
-          srcMac: MACS.LOCAL_CACHE, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
+          srcMac: MACS.ROUTER_LAN, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
           l4: "tcp", srcPort: 80, dstPort: 52100, ipId: 0x9004, ttl: 64, seq: 5000, ack: 1001, tcpFlags: 0x12,
-          badgeText: "SYN, ACK", pillText: "SYN-ACK (:80)", info: "80 → 52100 [SYN, ACK] Src 93.184.216.34 (Proxy)",
-          title: "Phase 2 (Intercepted TCP) · Hop 4: Local Web Cache → Client (SYN-ACK)",
-          desc: "Local Web Cache replies with SYN-ACK on behalf of 93.184.216.34:80."
+          badgeText: "SYN, ACK", pillText: "SYN-ACK (:80)", info: "80 → 52100 [SYN, ACK] Src 93.184.216.34 (Transparent Proxy)",
+          title: "Phase 2 (Intercepted TCP) · Hop 4: Local Web Cache Replies SYN-ACK (Spoofing Origin IP)",
+          desc: "Local Web Cache replies with SYN-ACK on behalf of 93.184.216.34:80 via Gateway MAC DE:AD:BE:EF:00:01 so the Client sees a normal connection to Origin."
         }),
         buildFrame({
           id: 5, phase: 1, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-ack", protoLabel: "TCP",
           hopLabel: "Client → Local Cache", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 1,
-          srcMac: MACS.CLIENT, dstMac: MACS.LOCAL_CACHE, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
+          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
           l4: "tcp", srcPort: 52100, dstPort: 80, ipId: 0x9005, ttl: 64, seq: 1001, ack: 5001, tcpFlags: 0x10,
-          badgeText: "ACK", pillText: "TCP ACK", info: "52100 → 80 [ACK] Seq=1001 Ack=5001",
-          title: "Phase 2 (Intercepted TCP) · Hop 5: Client → Local Web Cache (ACK)",
+          badgeText: "ACK", pillText: "TCP ACK", info: "52100 → 80 [ACK] Seq=1001 Ack=5001 (Dst MAC = Gateway)",
+          title: "Phase 2 (Intercepted TCP) · Hop 5: Client → Local Web Cache (ACK via Gateway MAC)",
           desc: "Intercepted Client–Local Cache TCP connection is ESTABLISHED."
         }),
         // Phase 2: HTTP GET -> Cache MISS (Hop 6)
         buildFrame({
           id: 6, phase: 2, phaseColor: "#2dd4bf", markerId: "arr-teal", flagClass: "flag-http", protoLabel: "HTTP",
           hopLabel: "Client → Local Cache", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 1,
-          srcMac: MACS.CLIENT, dstMac: MACS.LOCAL_CACHE, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
+          srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
           l4: "tcp", srcPort: 52100, dstPort: 80, ipId: 0x9006, ttl: 64, seq: 1001, ack: 5001, tcpFlags: 0x18,
-          badgeText: "GET MISS", pillText: "HTTP GET (MISS)", info: "GET /index.html HTTP/1.1 (Cache MISS!)", l7: httpDirectGet,
-          title: "Phase 3 (HTTP MISS) · Hop 6: Client → Local Web Cache",
-          desc: "Client sends GET /index.html. Local Web Cache registers a CACHE MISS! Because it already knows Origin IP 93.184.216.34 from the intercepted packet, it connects directly to Origin."
+          badgeText: "GET MISS", pillText: "HTTP GET (MISS)", info: `GET /index.html HTTP/1.1 (${httpDirectGet.bytes.length}B · Cache MISS!)`, l7: httpDirectGet,
+          title: "Phase 3 (HTTP MISS) · Hop 6: Client → Local Web Cache (Intercepted Port 80)",
+          desc: `Client sends a ${httpDirectGet.bytes.length}-byte GET /index.html addressed to Gateway MAC (DE:AD:BE:EF:00:01). Local Web Cache registers a CACHE MISS and connects upstream to Origin IP 93.184.216.34.`
         }),
         // Phase 3: Local Cache <-> Origin TCP Handshake (Hops 7..15)
         ...buildThreeHopTrip({
@@ -2522,7 +2532,7 @@
         ...buildThreeHopTrip({
           startId: 19, direction: "in", targetNode: "server", sourceNode: "local-cache",
           phase: 4, phaseColor: "#fbbf24", markerId: "arr-amber", flagClass: "flag-origin", protoLabel: "HTTP",
-          l4: "tcp", clientPort: 44010, targetPort: 80, ipId: 0x9302, seq: 8001, ack: 2076, tcpFlags: 0x18,
+          l4: "tcp", clientPort: 44010, targetPort: 80, ipId: 0x9302, seq: 8001, ack: 2001 + httpOriginGet.bytes.length, tcpFlags: 0x18,
           badgeText: "ORIGIN 200", pillText: "ORIGIN 200 OK", info: "HTTP/1.1 200 OK (max-age=60, ETag)", l7: httpOrigin200,
           titlePrefix: "Phase 5 (Origin HTTP 200)", descBase: "Origin returns 200 OK with HTML body. Local Web Cache stores a local copy (Cached: Age 0s)."
         }),
@@ -2530,9 +2540,9 @@
         buildFrame({
           id: 22, phase: 5, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack", protoLabel: "HTTP",
           hopLabel: "Local Cache → Client", linkIndex: 0, dir: "rev", fromCol: 1, toCol: 0,
-          srcMac: MACS.LOCAL_CACHE, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
-          l4: "tcp", srcPort: 80, dstPort: 52100, ipId: 0x9401, ttl: 64, seq: 5001, ack: 1068, tcpFlags: 0x18,
-          badgeText: "200 MISS", pillText: "200 OK · MISS", info: "HTTP/1.1 200 OK (X-Cache: MISS, Cached!)", l7: httpClient200,
+          srcMac: MACS.ROUTER_LAN, dstMac: MACS.CLIENT, srcIp: IPS.SERVER, dstIp: IPS.CLIENT,
+          l4: "tcp", srcPort: 80, dstPort: 52100, ipId: 0x9401, ttl: 64, seq: 5001, ack: 1001 + httpDirectGet.bytes.length, tcpFlags: 0x18,
+          badgeText: "200 MISS", pillText: "200 OK · MISS", info: `HTTP/1.1 200 OK (X-Cache: MISS · Ack=${1001 + httpDirectGet.bytes.length})`, l7: httpClient200,
           title: "Phase 6 (200 OK → Client) · Hop 22: Local Web Cache → Client",
           desc: "Local Web Cache delivers 200 OK (X-Cache: MISS) transparently to the Client on LAN. Subsequent clients will get a fast local Cache HIT!"
         })

@@ -75,6 +75,7 @@
       stage3dStatus: document.getElementById("stage-3d-status"),
       stage3dSide: document.getElementById("stage-3d-side"),
       stage3dSideSvg: document.getElementById("stage-3d-side-svg"),
+      stageScrollCue: document.getElementById("stage-scroll-cue"),
       camZoomOut: document.getElementById("cam-zoom-out"),
       camZoomIn: document.getElementById("cam-zoom-in"),
       camRotLeft: document.getElementById("cam-rot-left"),
@@ -433,6 +434,10 @@
       // Note: SVGSVGElement does not map .hidden -> [hidden] attribute in Safari, so set display explicitly!
       if (el.networkSvg) {
         el.networkSvg.style.display = use3D ? "none" : "block";
+      }
+      if (el.stageScrollCue) {
+        const isWide2dOnPhone = isMobileStage() && !use3D && proto.topology !== "l2-lan" && proto.topology !== "l3-routing";
+        el.stageScrollCue.hidden = !isWide2dOnPhone;
       }
     }
 
@@ -2692,22 +2697,22 @@
         takeaway: "Key insight: On an explicit cache MISS, the proxy acts as both an HTTP server (to the client) and an HTTP client (to the origin)."
       },
       "cache-transparent-hit": {
-        what: "Demonstrates a Transparent (Intercepting) Web Cache HIT: the client resolves DNS normally, unaware that the LAN proxy intercepts TCP/80.",
+        what: "Demonstrates a Transparent (Intercepting) Web Cache HIT: the client resolves DNS and sends TCP/80 frames to its Default Gateway MAC, unaware that Policy-Based Routing (PBR) / WCCP or an inline L2 bridge (TPROXY) redirects port 80 to the LAN proxy.",
         steps: [
           "Compare with Explicit HIT: here <strong>Steps 1–2</strong> perform a real Client → Local DNS lookup first.",
-          "Inspect <strong>Hop 3 (TCP SYN)</strong>: Destination IP is Origin's IP (<code>93.184.216.34:80</code>), yet the transparent proxy answers on its behalf!",
-          "Confirm zero WAN hops are needed once the proxy serves <code>200 OK · HIT</code>."
+          "Inspect <strong>Hop 3 (TCP SYN)</strong>: Destination IP is Origin (<code>93.184.216.34:80</code>) and Destination MAC is the Default Gateway (<code>DE:AD:BE:EF:00:01</code>), yet PBR/WCCP or an inline bridge redirects port 80 to the cache!",
+          "Check <strong>Hop 7 (200 OK · HIT)</strong>: notice TCP <code>Ack = 1067</code> (= Seq <code>1001</code> + <code>66B</code> GET payload) and zero WAN hops!"
         ],
-        takeaway: "Key insight: Transparent caches require zero browser proxy config because the network intercepts port 80 traffic inline."
+        takeaway: "Key insight: Transparent proxies require zero browser config because the router (PBR/WCCP) or an inline L2 bridge (TPROXY) intercepts port 80 on the wire."
       },
       "cache-transparent-miss": {
-        what: "Full 22-hop Transparent Web Cache MISS showing client DNS first, inline TCP/80 interception, upstream Origin fetch, and caching for future hits.",
+        what: "Full 22-hop Transparent Web Cache MISS showing client DNS first, TCP/80 interception via router PBR/WCCP or inline L2 bridge (TPROXY) on Default Gateway MAC frames, upstream Origin fetch, and caching for future hits.",
         steps: [
           "Compare <strong>Steps 1–2 (Client DNS)</strong> here with <strong>Explicit MISS</strong> (where the Proxy did DNS instead).",
-          "Inspect <strong>Hop 6</strong> to see standard relative HTTP URI (<code>GET /index.html</code>) because the client thinks it's talking to Origin.",
-          "Watch the proxy fetch from Origin (Hops 7–21) and deliver <code>X-Cache: MISS</code> while warming the cache."
+          "Inspect <strong>Hop 3 &amp; Hop 6</strong>: frames carry Default Gateway MAC (<code>DE:AD:BE:EF:00:01</code>) and relative HTTP URI (<code>GET /index.html</code>) because the client is unaware of the proxy.",
+          "Watch the proxy fetch from Origin (Hops 7–21) and deliver <code>X-Cache: MISS</code> (<code>Ack = 1067</code>) while warming the cache."
         ],
-        takeaway: "Key insight: Transparent proxies hide caching from the client, whereas explicit proxies make the client proxy-aware."
+        takeaway: "Key insight: Transparent proxies intercept traffic in the network (PBR / WCCP / TPROXY), whereas explicit proxies require configuring the client."
       }
     };
 
@@ -3214,9 +3219,9 @@
         renderPredictBox(state.protocolId, hop.id);
       });
       if (mobileMQ && mobileMQ.addEventListener) {
-        mobileMQ.addEventListener("change", () => renderSimulationViews());
+        mobileMQ.addEventListener("change", () => { syncStageModeVisibility(); renderSimulationViews(); });
       } else if (mobileMQ && mobileMQ.addListener) {
-        mobileMQ.addListener(() => renderSimulationViews());
+        mobileMQ.addListener(() => { syncStageModeVisibility(); renderSimulationViews(); });
       }
       el.guideStepsList.addEventListener("click", e => {
         const jumpBtn = e.target.closest("[data-jump-hop]");

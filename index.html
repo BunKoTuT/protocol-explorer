@@ -11,16 +11,16 @@
   <meta property="og:image" content="https://bunkotut.github.io/protocol-explorer/docs/hero-url-journey.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Protocol Explorer · Interactive Networking Visualizer &amp; Labs" />
-  <meta name="twitter:description" content="See every packet, hop &amp; byte across L2→L7 with live Bit-Flip Checksums and Wireshark .pcap export. Zero dependencies." />
+  <meta name="twitter:description" content="See every packet, hop &amp; byte across L2→L7 with live Bit-Flip Checksums, optional Three.js 3D view, and Wireshark .pcap export. No build step." />
   <meta name="twitter:image" content="https://bunkotut.github.io/protocol-explorer/docs/hero-url-journey.png" />
   <meta name="theme-color" content="#060912" />
   <title>Protocol Explorer · Interactive Networking Visualizer</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=21" />
-  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png?v=21" />
-  <link rel="icon" type="image/svg+xml" href="./docs/logo.svg?v=21" />
-  <link rel="shortcut icon" href="./favicon.ico?v=21" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=21" />
-  <link rel="stylesheet" href="./styles.css?v=21" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=22" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png?v=22" />
+  <link rel="icon" type="image/svg+xml" href="./docs/logo.svg?v=22" />
+  <link rel="shortcut icon" href="./favicon.ico?v=22" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=22" />
+  <link rel="stylesheet" href="./styles.css?v=22" />
 </head>
 <body>
   <div class="layout">
@@ -316,6 +316,10 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <div id="stage-scroll-cue" class="stage-scroll-cue" hidden>
+          <span>← Swipe diagram horizontally to view all nodes →</span>
         </div>
 
         <div class="stage">
@@ -878,11 +882,11 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./js/wire.js?v=21"></script>
-  <script src="./js/pcap.js?v=21"></script>
-  <script src="./js/routing.js?v=21"></script>
-  <script src="./js/scenarios.js?v=21"></script>
-  <script src="./js/stage3d.js?v=21"></script>
-  <script src="./app.js?v=21"></script>
+  <script src="./js/wire.js?v=22"></script>
+  <script src="./js/pcap.js?v=22"></script>
+  <script src="./js/routing.js?v=22"></script>
+  <script src="./js/scenarios.js?v=22"></script>
+  <script src="./js/stage3d.js?v=22"></script>
+  <script src="./app.js?v=22"></script>
 </body>
 </html>
