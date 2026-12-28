@@ -486,18 +486,21 @@
 
       const xs = desc.nodes.map(n => n.x);
       const zs = desc.nodes.map(n => n.z);
+      const minZ = Math.min(...zs);
+      const maxZ = Math.max(...zs);
+      const rawSpanZ = maxZ - minZ;
       const spanX = Math.max(4, Math.max(...xs) - Math.min(...xs));
-      const spanZ = Math.max(2, Math.max(...zs) - Math.min(...zs));
+      const spanZ = Math.max(2, rawSpanZ);
       const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
-      const cz = (Math.max(...zs) + Math.min(...zs)) / 2;
+      const cz = (maxZ + minZ) / 2;
       const aspect = Math.max(1.2, (viewportEl.clientWidth || 800) / Math.max(240, viewportEl.clientHeight || 390));
       const vFovRad = (camera.fov * Math.PI) / 180;
       const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * aspect);
-      const distForX = ((spanX + 4.2) / 2) / Math.tan(hFovRad / 2);
-      const distForZ = ((spanZ + 6.8) / 2) / Math.tan(vFovRad / 2);
+      const distForX = ((spanX + 4.4) / 2) / Math.tan(hFovRad / 2);
+      const distForZ = ((spanZ + 7.6) / 2) / Math.tan(vFovRad / 2);
       camDefault.targetX = cx;
-      camDefault.targetZ = cz + 0.78;
-      camDefault.radius = Math.max(11.8, Math.min(22.5, Math.max(distForX, distForZ) * 1.1));
+      camDefault.targetZ = cz + (rawSpanZ > 1.1 ? 0.15 : 0.65);
+      camDefault.radius = Math.max(12.2, Math.min(23.5, Math.max(distForX, distForZ) * 1.12));
       Object.assign(camTarget, camDefault);
       Object.assign(camCur, camDefault);
 
@@ -539,6 +542,12 @@
         `;
         labelsEl.appendChild(lbl);
 
+        const labelAbove = n.labelPos === "above"
+          ? true
+          : n.labelPos === "below"
+          ? false
+          : (rawSpanZ > 1.1 && n.z < cz - 0.25);
+
         const entry = {
           id: n.id,
           label: n.label,
@@ -548,6 +557,7 @@
           ringMat,
           baseAccent: accentInt,
           dimmed: !!n.dimmed,
+          labelAbove,
           height: built.height,
           pos: new THREE.Vector3(n.x, 0, n.z),
           el: lbl,
@@ -811,17 +821,25 @@
           n.el.style.display = "none";
           return;
         }
-        const anchor = new THREE.Vector3(n.pos.x, -0.02, n.pos.z + 0.92);
+        // Back-row nodes float their label ABOVE their 3D model so the central cable/packet corridor stays 100% clear!
+        const anchor = n.labelAbove
+          ? new THREE.Vector3(n.pos.x, (n.height || 1.0) + 0.24, n.pos.z - 0.12)
+          : new THREE.Vector3(n.pos.x, -0.02, n.pos.z + 0.88);
         const scr = projectToViewport(anchor, w, h);
         if (!scr.visible) {
           n.el.style.display = "none";
         } else {
           n.el.style.display = "flex";
           const lw = n.el.offsetWidth || 110;
-          const lh = n.el.offsetHeight || 42;
+          const lh = n.el.offsetHeight || 40;
           const cx = Math.max(lw / 2 + 8, Math.min(w - lw / 2 - 8, scr.x));
-          const cy = Math.max(50, Math.min(h - lh - 26, scr.y));
-          n.el.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translate(-50%, 0%)`;
+          if (n.labelAbove) {
+            const cy = Math.max(lh + 46, Math.min(h - 32, scr.y));
+            n.el.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translate(-50%, -100%)`;
+          } else {
+            const cy = Math.max(50, Math.min(h - lh - 26, scr.y));
+            n.el.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translate(-50%, 0%)`;
+          }
         }
       });
 

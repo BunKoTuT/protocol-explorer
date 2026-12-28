@@ -345,12 +345,12 @@
         const dimSet = new Set(proto.dimmedNodes || []);
         const isExp = proto.cacheMode === "explicit";
         const nodes = [
-          { id: "0", label: "Client", sub: "192.168.1.42", kind: "laptop", color: "#38bdf8", x: -6.4, z: 0.9, dimmed: dimSet.has(0) },
-          { id: "1", label: "Local Cache", sub: isExp ? "192.168.1.10:8080" : "192.168.1.10", kind: "server", color: "#2dd4bf", x: -3.2, z: -1.3, dimmed: dimSet.has(1) },
-          { id: "2", label: "Local DNS", sub: "192.168.1.53", kind: "server", color: "#fb7185", x: -3.4, z: 2.8, dimmed: dimSet.has(2) },
-          { id: "3", label: "Router (NAT)", sub: "203.0.113.5", kind: "router", color: "#f59e0b", x: 0.0, z: 0.9, dimmed: dimSet.has(3) },
-          { id: "4", label: "Internet", sub: "Transit ASNs", kind: "cloud", color: "#818cf8", x: 3.2, z: -1.3, dimmed: dimSet.has(4) },
-          { id: "5", label: "Origin", sub: "93.184.216.34:80", kind: "server", color: "#fbbf24", x: 6.4, z: 0.9, dimmed: dimSet.has(5) }
+          { id: "0", label: "Client", sub: "192.168.1.42", kind: "laptop", color: "#38bdf8", x: -6.8, z: 0.6, labelPos: "below", dimmed: dimSet.has(0) },
+          { id: "1", label: "Local Cache", sub: isExp ? "192.168.1.10:8080" : "192.168.1.10", kind: "server", color: "#2dd4bf", x: -3.2, z: -1.8, labelPos: "above", dimmed: dimSet.has(1) },
+          { id: "2", label: "Local DNS", sub: "192.168.1.53", kind: "server", color: "#fb7185", x: -3.2, z: 2.5, labelPos: "below", dimmed: dimSet.has(2) },
+          { id: "3", label: "Router (NAT)", sub: "203.0.113.5", kind: "router", color: "#f59e0b", x: 0.4, z: 0.5, labelPos: "below", dimmed: dimSet.has(3) },
+          { id: "4", label: "Internet", sub: "Transit ASNs", kind: "cloud", color: "#818cf8", x: 3.6, z: -1.6, labelPos: "above", dimmed: dimSet.has(4) },
+          { id: "5", label: "Origin", sub: "93.184.216.34:80", kind: "server", color: "#fbbf24", x: 6.8, z: 0.6, labelPos: "below", dimmed: dimSet.has(5) }
         ];
         const edges = [
           { u: "0", v: "1" },

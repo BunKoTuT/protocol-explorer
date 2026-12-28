@@ -433,25 +433,25 @@ kbd {
 .s3d-node-label {
   position: absolute; top: 0; left: 0;
   display: flex; flex-direction: column; align-items: center; gap: 1px;
-  padding: 4px 8px;
+  padding: 3px 7px;
   border-radius: 6px;
-  background: rgba(14, 18, 25, 0.92);
+  background: rgba(14, 18, 25, 0.88);
   border: 1px solid #283244;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
   white-space: nowrap;
-  max-width: 158px;
-  transition: border-color 0.16s ease;
+  max-width: 148px;
+  transition: border-color 0.16s ease, opacity 0.16s ease;
 }
 .s3d-node-label.active {
   border-color: var(--node-col, #58a6ff);
 }
-.s3d-node-label.dimmed { opacity: 0.4; }
+.s3d-node-label.dimmed { opacity: 0.26; }
 .s3d-node-name {
-  font-size: 11.5px; font-weight: 650; color: var(--text-primary); line-height: 1.2;
+  font-size: 11px; font-weight: 650; color: var(--text-primary); line-height: 1.2;
 }
 .s3d-node-sub {
-  font-family: var(--font-mono); font-size: 10px; color: var(--node-col, #9fb0c4); line-height: 1.2;
-  max-width: 142px; overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--font-mono); font-size: 9.8px; color: var(--node-col, #9fb0c4); line-height: 1.15;
+  max-width: 136px; overflow: hidden; text-overflow: ellipsis;
 }
 .s3d-node-badge {
   margin-top: 2px;
