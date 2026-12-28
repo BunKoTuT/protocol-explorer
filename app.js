@@ -34,7 +34,8 @@
       collapsedLayers: {},
       bitFlipMode: false,
       flippedBytes: {},
-      predictAnswers: {}
+      predictAnswers: {},
+      viewMode: "3d"
     };
 
     const getProto = () => PROTOCOLS[state.protocolId];
@@ -63,6 +64,21 @@
 
       topologyTitle: document.getElementById("topology-title"),
       topologyHopBadge: document.getElementById("topology-hop-badge"),
+      viewModeSeg: document.getElementById("view-mode-seg"),
+      btnView3d: document.getElementById("btn-view-3d"),
+      btnView2d: document.getElementById("btn-view-2d"),
+      stage3dWrap: document.getElementById("stage-3d-wrap"),
+      stage3dViewport: document.getElementById("stage-3d-viewport"),
+      stage3dLabels: document.getElementById("stage-3d-labels"),
+      stage3dStatus: document.getElementById("stage-3d-status"),
+      stage3dSide: document.getElementById("stage-3d-side"),
+      stage3dSideSvg: document.getElementById("stage-3d-side-svg"),
+      camZoomOut: document.getElementById("cam-zoom-out"),
+      camZoomIn: document.getElementById("cam-zoom-in"),
+      camRotLeft: document.getElementById("cam-rot-left"),
+      camRotRight: document.getElementById("cam-rot-right"),
+      camReset: document.getElementById("cam-reset"),
+      camLabels: document.getElementById("cam-labels"),
       btnLabGuide: document.getElementById("btn-lab-guide"),
       labGuidePanel: document.getElementById("lab-guide-panel"),
       btnGuideClose: document.getElementById("btn-guide-close"),
@@ -213,10 +229,244 @@
     };
 
     /* =========================================================================
-       5. RESPONSIVE PORTRAIT LAYOUT, BADGE STYLING & LIVE DEVICE STATES
+       5. RESPONSIVE PORTRAIT LAYOUT, 3D DIORAMA BRIDGE & LIVE DEVICE STATES
        ========================================================================= */
     const mobileMQ = window.matchMedia ? window.matchMedia("(max-width: 760px)") : { matches: false };
     const isMobileStage = () => !!mobileMQ.matches;
+
+    let stage3dInstance = null;
+    let stage3dAvailable = typeof Stage3D !== "undefined" && typeof Stage3D.createStage3D === "function";
+
+    function supports3D(proto) {
+      return stage3dAvailable && proto && proto.topology !== "tcp-cc";
+    }
+
+    function is3DActive(proto = getProto()) {
+      return state.viewMode === "3d" && supports3D(proto);
+    }
+
+    function infer3DKind(id, role, isSwitch) {
+      if (isSwitch || /switch/i.test(id)) return "switch";
+      if (/browser|client|host|mac|sender|new host/i.test(id)) return "laptop";
+      if (/internet|backbone/i.test(id)) return "cloud";
+      if (/router|gateway|nat|^r[1-9]|^[uvwxyz]$/i.test(id)) return "router";
+      return "server";
+    }
+
+    function computeBfsPath(nodes, edges, fromId, toId) {
+      const adj = {};
+      nodes.forEach(n => { adj[n.id] = []; });
+      edges.forEach(e => {
+        if (adj[e.u]) adj[e.u].push(e.v);
+        if (adj[e.v]) adj[e.v].push(e.u);
+      });
+      const q = [[fromId]];
+      const seen = new Set([fromId]);
+      while (q.length) {
+        const cur = q.shift();
+        const last = cur[cur.length - 1];
+        if (last === toId) return cur;
+        for (const nxt of (adj[last] || [])) {
+          if (!seen.has(nxt)) { seen.add(nxt); q.push([...cur, nxt]); }
+        }
+      }
+      return [fromId, toId];
+    }
+
+    function readSvgBadge(prefix, idx) {
+      const txtEl = document.getElementById(`${prefix}-badge-${idx}-txt`);
+      const bgEl  = document.getElementById(`${prefix}-badge-${idx}-bg`);
+      if (!txtEl) return null;
+      const stroke = bgEl ? (bgEl.getAttribute("stroke") || "") : "";
+      const theme = stroke.includes("34d399") ? "emerald"
+        : stroke.includes("f59e0b") ? "amber"
+        : stroke.includes("fb7185") || stroke.includes("f43f5e") ? "rose"
+        : stroke.includes("c084fc") ? "purple"
+        : stroke.includes("2dd4bf") ? "teal"
+        : stroke.includes("475569") ? "idle" : "blue";
+      return { text: txtEl.textContent, theme };
+    }
+
+    function build3DSceneDescriptor(proto, hop) {
+      const base = {
+        activeColor: hop.phaseColor,
+        progress: state.progress,
+        pillText: hop.pillText,
+        dropped: !!hop.dropped,
+        dropAt: hop.dropAt || 0.55,
+        dropReason: hop.dropReason || "DROPPED",
+        corrupted: !!hop.corrupted,
+        hasSidePanel: false,
+        sptPairs: [],
+        nodeBadges: {}
+      };
+
+      if (proto.topology === "4node") {
+        const isUdp = proto.transportMode === "udp";
+        const nodes = [
+          { id: "0", label: "Client", sub: isUdp ? "192.168.1.42:54321" : "192.168.1.42:51234", kind: "laptop", color: "#38bdf8", x: -4.8, z: 0.45 },
+          { id: "1", label: "Router (NAT)", sub: "203.0.113.5", kind: "router", color: "#fbbf24", x: -1.6, z: -0.35 },
+          { id: "2", label: "Internet", sub: "Transit ASNs", kind: "cloud", color: "#818cf8", x: 1.6, z: 0.35 },
+          { id: "3", label: isUdp ? "UDP Server" : "HTTPS Server", sub: isUdp ? "93.184.216.34:5000" : "93.184.216.34:443", kind: "server", color: "#34d399", x: 4.8, z: -0.45 }
+        ];
+        const edges = [{ u: "0", v: "1" }, { u: "1", v: "2" }, { u: "2", v: "3" }];
+        const nodeBadges = {};
+        for (let i = 0; i < 4; i++) {
+          const b = readSvgBadge("t4", i);
+          if (b) nodeBadges[String(i)] = b;
+        }
+        return { ...base, sceneKey: `4node:${isUdp ? "udp" : "tcp"}`, nodes, edges, routeNodeIds: [String(hop.fromCol), String(hop.toCol)], nodeBadges };
+      }
+
+      if (proto.topology === "dns") {
+        const isIter = proto.dnsMode === "iterated";
+        const nodes = [
+          { id: "0", label: "Host", sub: "128.122.10.25", kind: "laptop", color: "#38bdf8", x: -5.0, z: 0.4 },
+          { id: "1", label: "Local DNS", sub: "128.122.1.53", kind: "server", color: "#fb7185", x: -1.6, z: 0.4 },
+          { id: "2", label: "Root DNS", sub: "198.41.0.4", kind: "server", color: "#f59e0b", x: 2.2, z: -2.2 },
+          { id: "3", label: ".edu TLD DNS", sub: "192.5.6.30", kind: "server", color: "#c084fc", x: 4.4, z: 0.2 },
+          { id: "4", label: "Auth DNS", sub: "128.119.240.1", kind: "server", color: "#34d399", x: 2.2, z: 2.5 }
+        ];
+        const edges = isIter
+          ? [{ u: "0", v: "1" }, { u: "1", v: "2" }, { u: "1", v: "3" }, { u: "1", v: "4" }]
+          : [{ u: "0", v: "1" }, { u: "1", v: "2" }, { u: "2", v: "3" }, { u: "3", v: "4" }];
+        const nodeBadges = {};
+        for (let i = 0; i < 5; i++) {
+          const b = readSvgBadge("td", i);
+          if (b) nodeBadges[String(i)] = b;
+        }
+        return { ...base, sceneKey: `dns:${proto.dnsMode}`, nodes, edges, routeNodeIds: [String(hop.fromCol), String(hop.toCol)], nodeBadges };
+      }
+
+      if (proto.topology === "cache") {
+        const dimSet = new Set(proto.dimmedNodes || []);
+        const isExp = proto.cacheMode === "explicit";
+        const nodes = [
+          { id: "0", label: "Client", sub: "192.168.1.42", kind: "laptop", color: "#38bdf8", x: -5.2, z: -0.2, dimmed: dimSet.has(0) },
+          { id: "1", label: "Local Cache", sub: isExp ? "192.168.1.10:8080" : "192.168.1.10 (Proxy)", kind: "server", color: "#2dd4bf", x: -2.4, z: -0.4, dimmed: dimSet.has(1) },
+          { id: "2", label: "Local DNS", sub: "192.168.1.53", kind: "server", color: "#fb7185", x: -2.6, z: 2.3, dimmed: dimSet.has(2) },
+          { id: "3", label: "Router (NAT)", sub: "203.0.113.5", kind: "router", color: "#f59e0b", x: 0.4, z: -0.2, dimmed: dimSet.has(3) },
+          { id: "4", label: "Internet", sub: "Transit ASNs", kind: "cloud", color: "#818cf8", x: 2.9, z: 0.2, dimmed: dimSet.has(4) },
+          { id: "5", label: "Origin", sub: "93.184.216.34:80", kind: "server", color: "#fbbf24", x: 5.3, z: -0.3, dimmed: dimSet.has(5) }
+        ];
+        const edges = [
+          { u: "0", v: "1" },
+          isExp ? { u: "1", v: "2" } : { u: "0", v: "2" },
+          { u: "1", v: "3" }, { u: "3", v: "4" }, { u: "4", v: "5" }
+        ];
+        const nodeBadges = {};
+        for (let i = 0; i < 6; i++) {
+          const b = readSvgBadge("tc", i);
+          if (b) nodeBadges[String(i)] = b;
+        }
+        return { ...base, sceneKey: `cache:${proto.id}`, nodes, edges, routeNodeIds: [String(hop.fromCol), String(hop.toCol)], nodeBadges };
+      }
+
+      if (proto.topology === "l2-lan") {
+        const data = proto.l2Data;
+        const st = hop.l2Step;
+        const nodes = data.nodes.map(n => ({
+          id: n.id,
+          label: n.id,
+          sub: n.role,
+          kind: infer3DKind(n.id, n.role, n.isSwitch),
+          color: n.color,
+          x: Number(((n.x - 365) / 58).toFixed(2)),
+          z: Number(((n.y - 132) / 34).toFixed(2))
+        }));
+        const edges = data.edges.map(e => ({ u: e.u, v: e.v }));
+        const routeNodeIds = computeBfsPath(nodes, edges, st.from, st.to);
+        return { ...base, sceneKey: `l2:${proto.id}:${proto.subtitle}`, nodes, edges, routeNodeIds, hasSidePanel: true };
+      }
+
+      // l3-routing (OSPF / RIP / BGP)
+      const data = proto.rtData;
+      const st = hop.rtStep;
+      const rawNodes = proto.rtMode === "ospf" ? data.graph.nodes : data.nodes;
+      const rawEdges = proto.rtMode === "ospf" ? data.graph.edges : proto.rtMode === "rip" ? st.edges : data.edges;
+      const nodes = rawNodes.map(n => ({
+        id: n.id,
+        label: proto.rtMode === "bgp" ? n.id : `Router ${n.id}`,
+        sub: proto.rtMode === "bgp" ? (n.id === "AS4" ? "Origin AS" : n.id === "AS1" ? "Chooser AS" : "Transit AS") : n.ip.join("."),
+        kind: proto.rtMode === "bgp" ? (n.id === "AS4" ? "server" : "cloud") : "router",
+        color: proto.rtMode === "ospf" ? (n.id === data.source ? "#34d399" : "#38bdf8")
+          : proto.rtMode === "rip" ? (n.id === "x" ? "#34d399" : "#38bdf8")
+          : (n.id === "AS4" ? "#34d399" : n.id === "AS2" ? "#c084fc" : n.id === "AS3" ? "#fbbf24" : "#38bdf8"),
+        x: Number(((n.x - 370) / 55).toFixed(2)),
+        z: Number(((n.y - 150) / 33).toFixed(2))
+      }));
+      const edges = rawEdges.map(e => ({ u: e.u, v: e.v }));
+      const sptPairs = proto.rtMode === "ospf"
+        ? (st.sptEdges || []).map(k => k.replace("-", "|"))
+        : proto.rtMode === "bgp" && state.hopIndex === proto.hops.length - 1
+        ? (data.winner === "AS2" ? ["AS1|AS2", "AS2|AS5", "AS4|AS5"] : ["AS1|AS3", "AS3|AS4"])
+        : [];
+      const nodeBadges = {};
+      if (proto.rtMode === "ospf") {
+        rawNodes.forEach(n => {
+          const d = st.dist[n.id] === Infinity ? "∞" : String(st.dist[n.id]);
+          const isCur = n.id === st.current;
+          const isVis = st.visited.includes(n.id);
+          nodeBadges[n.id] = { text: `d = ${d}`, theme: isCur ? "amber" : isVis ? "emerald" : "idle" };
+        });
+      } else if (proto.rtMode === "rip") {
+        rawNodes.forEach(n => {
+          const dv = st.dv[n.id];
+          nodeBadges[n.id] = { text: `D(x)=${dv.cost} (${dv.nh})`, theme: st.loopWarn && n.id !== "x" ? "rose" : n.id === "x" ? "emerald" : "blue" };
+        });
+      }
+      return { ...base, sceneKey: `l3:${proto.id}:${proto.subtitle}`, nodes, edges, routeNodeIds: [st.from, st.to], sptPairs, nodeBadges, hasSidePanel: true };
+    }
+
+    function syncStageModeVisibility(proto = getProto()) {
+      const can3D = supports3D(proto);
+      const use3D = is3DActive(proto);
+      if (el.viewModeSeg) el.viewModeSeg.hidden = !can3D;
+      if (el.btnView3d) el.btnView3d.classList.toggle("active", use3D);
+      if (el.btnView2d) el.btnView2d.classList.toggle("active", !use3D);
+      if (el.stage3dWrap) el.stage3dWrap.hidden = !use3D;
+      if (el.networkSvg) el.networkSvg.hidden = use3D;
+    }
+
+    function setViewMode(mode, persist = true) {
+      state.viewMode = mode === "3d" ? "3d" : "2d";
+      if (persist) {
+        try { localStorage.setItem("pe-view-mode", state.viewMode); } catch (_) {}
+      }
+      syncStageModeVisibility();
+      renderSimulationViews();
+      if (state.viewMode === "3d" && stage3dInstance) {
+        requestAnimationFrame(() => stage3dInstance.resize());
+      }
+    }
+
+    function ensureStage3DInstance() {
+      if (stage3dInstance || !stage3dAvailable || !el.stage3dViewport) return stage3dInstance;
+      stage3dInstance = Stage3D.createStage3D({
+        viewportEl: el.stage3dViewport,
+        labelsEl: el.stage3dLabels,
+        statusEl: el.stage3dStatus,
+        onFallback: () => {
+          stage3dAvailable = false;
+          setViewMode("2d", false);
+        }
+      });
+      return stage3dInstance;
+    }
+
+    function sync3DStage(proto, hop) {
+      syncStageModeVisibility(proto);
+      if (!is3DActive(proto)) return;
+      const inst = ensureStage3DInstance();
+      if (!inst) return;
+      const desc = build3DSceneDescriptor(proto, hop);
+      el.stage3dWrap.classList.toggle("full-width", !desc.hasSidePanel);
+      el.stage3dSide.hidden = !desc.hasSidePanel;
+      if (desc.hasSidePanel && el.rtRightPanel && el.stage3dSideSvg) {
+        el.stage3dSideSvg.innerHTML = el.rtRightPanel.innerHTML.replace(/\sid="[^"]+"/g, "");
+      }
+      inst.render(desc);
+    }
 
     function getMobileNodePositions(nodes, modeKey) {
       const presets = {
@@ -1409,8 +1659,9 @@
 
       el.topologyHopBadge.textContent = `${linkObj.label} · ${unitLbl} ${hop.id} of ${hops.length}`;
 
-      // 4. Update Device Badges
+      // 4. Update Device Badges & Sync Interactive 3D Stage (when active)
       updateDeviceBadges();
+      sync3DStage(proto, hop);
 
       // 5. Update Narrative Banner & Predict-Before-Reveal Checkpoint
       el.narrativePill.textContent = `${unitLbl.toUpperCase()} ${hop.id} / ${hops.length}`;
@@ -2910,6 +3161,26 @@
 
       document.getElementById("btn-fullscreen").addEventListener("click", toggleFullscreen);
 
+      // Default to 3D diorama on desktop, crisp portrait 2D on narrow phones (user toggleable anytime)
+      let savedView = null;
+      try { savedView = localStorage.getItem("pe-view-mode"); } catch (_) {}
+      state.viewMode = (savedView === "2d" || savedView === "3d") ? savedView : (isMobileStage() ? "2d" : "3d");
+      syncStageModeVisibility();
+
+      [el.btnView3d, el.btnView2d].forEach(btn => {
+        btn.addEventListener("click", () => setViewMode(btn.dataset.view, true));
+      });
+      el.camZoomOut.addEventListener("click", () => stage3dInstance && stage3dInstance.zoomOut());
+      el.camZoomIn.addEventListener("click", () => stage3dInstance && stage3dInstance.zoomIn());
+      el.camRotLeft.addEventListener("click", () => stage3dInstance && stage3dInstance.rotateLeft());
+      el.camRotRight.addEventListener("click", () => stage3dInstance && stage3dInstance.rotateRight());
+      el.camReset.addEventListener("click", () => stage3dInstance && stage3dInstance.resetView());
+      el.camLabels.addEventListener("click", () => {
+        if (!stage3dInstance) return;
+        const on = stage3dInstance.toggleLabels();
+        el.camLabels.classList.toggle("active", on);
+      });
+
       // Default Lab Guide to collapsed so first-time visitors see the live animation immediately above the fold
       let guideOpen = false;
       try { guideOpen = localStorage.getItem("pe-guide-open") === "1"; } catch (_) {}
@@ -2957,6 +3228,9 @@
         else if (e.key === "]") { e.preventDefault(); cycleScenario(1); }
         else if (e.key === "[") { e.preventDefault(); cycleScenario(-1); }
         else if (e.key === "f" || e.key === "F") { e.preventDefault(); toggleFullscreen(); }
+        else if (e.key === "v" || e.key === "V") {
+          if (supports3D(getProto())) { e.preventDefault(); setViewMode(state.viewMode === "3d" ? "2d" : "3d", true); }
+        }
         else if (e.key === "g" || e.key === "G") { e.preventDefault(); toggleLabGuide(); }
         else if (e.key === "e" || e.key === "E") { e.preventDefault(); if (ux.exportPcap) ux.exportPcap(); }
       });

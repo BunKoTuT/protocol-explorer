@@ -19,6 +19,7 @@ jobs:
           node --check js/pcap.js
           node --check js/routing.js
           node --check js/scenarios.js
+          node --check js/stage3d.js
           node --check app.js
       - name: Run unit test suites (Wire, PCAP & L3 Routing)
         run: |

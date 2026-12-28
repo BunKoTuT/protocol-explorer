@@ -15,12 +15,12 @@
   <meta name="twitter:image" content="https://bunkotut.github.io/protocol-explorer/docs/hero-url-journey.png" />
   <meta name="theme-color" content="#060912" />
   <title>Protocol Explorer · Interactive Networking Visualizer</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=17" />
-  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png?v=17" />
-  <link rel="icon" type="image/svg+xml" href="./docs/logo.svg?v=17" />
-  <link rel="shortcut icon" href="./favicon.ico?v=17" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=17" />
-  <link rel="stylesheet" href="./styles.css?v=17" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=18" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png?v=18" />
+  <link rel="icon" type="image/svg+xml" href="./docs/logo.svg?v=18" />
+  <link rel="shortcut icon" href="./favicon.ico?v=18" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=18" />
+  <link rel="stylesheet" href="./styles.css?v=18" />
 </head>
 <body>
   <div class="layout">
@@ -143,6 +143,10 @@
         <div class="card-head">
           <div id="topology-title" class="card-title">Network Topology</div>
           <div class="head-actions">
+            <div id="view-mode-seg" class="seg view-seg" role="group" aria-label="Stage view mode">
+              <button id="btn-view-3d" class="view-mode-btn active" type="button" data-view="3d" title="Interactive 3D Diorama (V)">3D</button>
+              <button id="btn-view-2d" class="view-mode-btn" type="button" data-view="2d" title="Classic 2D Vector Diagram (V)">2D</button>
+            </div>
             <button id="btn-lab-guide" class="guide-toggle-btn" type="button" aria-expanded="false" title="Toggle Lab Guide (G)">
               <span>💡 Lab Guide</span>
             </button>
@@ -315,6 +319,27 @@
         </div>
 
         <div class="stage">
+        <!-- ================= INTERACTIVE 3D DIORAMA STAGE ================= -->
+        <div id="stage-3d-wrap" class="stage-3d-wrap" hidden>
+          <div id="stage-3d-viewport" class="stage-3d-viewport">
+            <div id="stage-3d-labels" class="stage-3d-labels" aria-hidden="true"></div>
+            <div id="stage-3d-controls" class="stage-3d-controls" role="toolbar" aria-label="3D camera controls">
+              <button id="cam-zoom-out" class="cam-btn" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+              <button id="cam-zoom-in" class="cam-btn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+              <button id="cam-rot-left" class="cam-btn" type="button" title="Rotate left" aria-label="Rotate left">↺</button>
+              <button id="cam-rot-right" class="cam-btn" type="button" title="Rotate right" aria-label="Rotate right">↻</button>
+              <button id="cam-reset" class="cam-btn" type="button" title="Reset camera" aria-label="Reset camera">🧭</button>
+              <span class="cam-sep" aria-hidden="true"></span>
+              <button id="cam-labels" class="cam-btn active" type="button" title="Toggle device labels" aria-label="Toggle labels">🏷</button>
+            </div>
+            <div id="stage-3d-status" class="stage-3d-status" hidden>Loading 3D Engine…</div>
+            <div class="stage-3d-hint">Drag to orbit · Scroll to zoom</div>
+          </div>
+          <div id="stage-3d-side" class="stage-3d-side" hidden>
+            <svg id="stage-3d-side-svg" class="stage-3d-side-svg" viewBox="744 10 362 260" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+        </div>
+
         <svg id="network-svg" class="topology-svg" viewBox="0 0 1120 280" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <filter id="glow-active" x="-35%" y="-35%" width="170%" height="170%">
@@ -838,7 +863,7 @@
         <div><kbd>Space</kbd><span>Play / pause</span></div>
         <div><kbd>←</kbd><kbd>→</kbd><span>Step back / forward</span></div>
         <div><kbd>R</kbd><span>Reset</span></div>
-        <div><kbd>[</kbd><kbd>]</kbd><span>Previous / next scenario</span></div>
+        <div><kbd>V</kbd><span>Toggle 3D / 2D view</span></div>
         <div><kbd>G</kbd><span>Toggle Lab Guide</span></div>
         <div><kbd>F</kbd><span>Fullscreen stage</span></div>
         <div><kbd>E</kbd><span>Export Wireshark .pcap</span></div>
@@ -851,10 +876,11 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./js/wire.js?v=17"></script>
-  <script src="./js/pcap.js?v=17"></script>
-  <script src="./js/routing.js?v=17"></script>
-  <script src="./js/scenarios.js?v=17"></script>
-  <script src="./app.js?v=17"></script>
+  <script src="./js/wire.js?v=18"></script>
+  <script src="./js/pcap.js?v=18"></script>
+  <script src="./js/routing.js?v=18"></script>
+  <script src="./js/scenarios.js?v=18"></script>
+  <script src="./js/stage3d.js?v=18"></script>
+  <script src="./app.js?v=18"></script>
 </body>
 </html>
