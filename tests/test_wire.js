@@ -233,6 +233,18 @@ function verifyL4Checksum(bytes) {
   assert(th.hops[2].bytes.slice(0, 6).every((b, i) => b === Wire.MACS.ROUTER_LAN[i]), "Transparent Cache HIT Hop 3 Dst MAC must be Default Gateway MAC");
   const thAck = ((th.hops[6].bytes[42] << 24) | (th.hops[6].bytes[43] << 16) | (th.hops[6].bytes[44] << 8) | th.hops[6].bytes[45]) >>> 0;
   assert(thAck === 1067, "Transparent Cache HIT Hop 7 200 OK Ack must be 1067 (1001 + 66B GET), got " + thAck);
+
+  // Explicit ARP TTL & TLS simulated-payload labeling assertions
+  assert(all["url-journey"].hops[0].ttl === null && all["url-journey"].hops[1].ttl === null, "ARP frames have no IPv4 TTL (ttl === null)");
+  assert(all["l2-arp"].hops[0].ttl === null && all["l2-arp"].hops[1].ttl === null, "L2 ARP scenario frames have ttl === null");
+  for (const idx of [8, 9, 10, 11]) {
+    const l7 = all["url-journey"].hops[idx].layers.find(l => l.id === "data");
+    assert(l7 && l7.simulated === true && l7.name.includes("Simulated Payload"), `url-journey Hop #${idx + 1} TLS/HTTPS layer must be labeled Simulated Payload`);
+  }
+  for (const h of all["tls-handshake"].hops) {
+    const l7 = h.layers.find(l => l.id === "data");
+    assert(l7 && l7.simulated === true && l7.name.includes("Simulated Payload"), `tls-handshake Hop #${h.id} TLS layer must be labeled Simulated Payload`);
+  }
 }
 
 if (typeof print === "function") {

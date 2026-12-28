@@ -1,6 +1,7 @@
 /* =============================================================================
    Protocol Explorer — Wire-Format Binary Encoders & RFC 1071 Checksums
-   Builds byte-accurate Ethernet II, IPv4, TCP, UDP, DNS, and HTTP frames.
+   Builds byte-accurate Ethernet II, ARP, IPv4, ICMP, TCP, UDP, DNS, and HTTP
+   frames (plus clearly labeled simulated payloads for TLS 1.3 & control-plane labs).
    ============================================================================= */
 (function (root) {
     /* =========================================================================
@@ -248,7 +249,7 @@
     }
 
     /** Application Data Payload Builder (UDP / TCP) with Exact Field Offsets */
-    function buildUdpAppPayload(parts, layerName = "UDP Application Payload (Data)") {
+    function buildUdpAppPayload(parts, layerName = "UDP Application Payload (Data)", opts = {}) {
       const bytes = [];
       const fields = [];
 
@@ -259,7 +260,15 @@
         fields.push({ key: name, name, value, relRange: [start, end], desc });
       });
 
-      return { id: "data", name: layerName, cssClass: "layer-data", bytes, fields };
+      return {
+        id: "data",
+        name: layerName,
+        cssClass: "layer-data",
+        simulated: Boolean(opts.simulated),
+        simulatedNote: opts.simulatedNote || null,
+        bytes,
+        fields
+      };
     }
 
     /** Raw Binary Payload Builder (for bit-level UDP checksum demonstrations) */
@@ -440,6 +449,8 @@
           id: l7.id,
           cssClass: l7.cssClass,
           name: l7.name,
+          simulated: Boolean(l7.simulated),
+          simulatedNote: l7.simulatedNote || null,
           range: [l7Offset, bytes.length - 1],
           fields: l7.fields.map(f => {
             const isFlippedField = corruptBitFlip && f.name === corruptBitFlip.fieldName;
@@ -628,7 +639,7 @@
         id, phase, phaseColor, markerId, flagClass, protoLabel: "ARP", hopLabel,
         linkIndex, dir, fromCol, toCol,
         srcIpStr: formatIp(senderIp), dstIpStr: formatIp(targetIp),
-        ttl: "L2", badgeText, pillText: pillText || badgeText, info,
+        ttl: null, badgeText, pillText: pillText || badgeText, info,
         dropped: false, dropReason: null, corrupted: false,
         title, desc, bytes, layers
       };

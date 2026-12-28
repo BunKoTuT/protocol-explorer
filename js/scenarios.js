@@ -32,18 +32,22 @@
 
       const dnsQ = buildDnsPayload({ txId: 0xab12, isResponse: false, rd: true, domain: "example.com" });
       const dnsA = buildDnsPayload({ txId: 0xab12, isResponse: true, rd: true, ra: true, domain: "example.com", answerIp: IPS.SERVER, dnsTtl: 300 });
+      const tlsSimOpts = {
+        simulated: true,
+        simulatedNote: "Simulated payload: readable placeholder text inside byte-accurate Ethernet/IPv4/TCP headers — Wireshark decodes L2–L4, not binary RFC 8446 TLS records."
+      };
       const tlsCh = buildUdpAppPayload([
-        { name: "TLS 1.3 Flight 1", value: "ClientHello + X25519 KeyShare", raw: "TLS1.3:ClientHello X25519 ", desc: "Proposes TLS 1.3 cipher suites and sends ephemeral X25519 public key share in flight 1." }
-      ], "TLS 1.3 — ClientHello");
+        { name: "TLS 1.3 Flight 1", value: "ClientHello + X25519 KeyShare", raw: "TLS1.3:ClientHello X25519 ", desc: "Proposes TLS 1.3 cipher suites and sends ephemeral X25519 public key share in flight 1 (simulated payload inside real L2–L4 headers)." }
+      ], "TLS 1.3 — ClientHello (Simulated Payload)", tlsSimOpts);
       const tlsSh = buildUdpAppPayload([
-        { name: "TLS 1.3 Flight 2", value: "ServerHello + Encrypted {Cert, Finished}", raw: "TLS1.3:ServerHello {Cert,Fin}", desc: "Derives ECDHE session keys immediately and encrypts the server certificate & Finished MAC." }
-      ], "TLS 1.3 — ServerHello + {Cert}");
+        { name: "TLS 1.3 Flight 2", value: "ServerHello + Encrypted {Cert, Finished}", raw: "TLS1.3:ServerHello {Cert,Fin}", desc: "Derives ECDHE session keys immediately and encrypts the server certificate & Finished MAC (simulated payload inside real L2–L4 headers)." }
+      ], "TLS 1.3 — ServerHello + {Cert} (Simulated Payload)", tlsSimOpts);
       const httpsGet = buildUdpAppPayload([
-        { name: "TLS + HTTP/2", value: "{Client Finished} + AEAD(GET / HTTP/2)", raw: "TLS1.3:Fin AEAD[GET / HTTP/2]", desc: "Completes 1-RTT TLS 1.3 handshake and sends the encrypted HTTPS request in the same flight!" }
-      ], "HTTPS — Encrypted GET /");
+        { name: "TLS + HTTP/2", value: "{Client Finished} + AEAD(GET / HTTP/2)", raw: "TLS1.3:Fin AEAD[GET / HTTP/2]", desc: "Completes 1-RTT TLS 1.3 handshake and sends the encrypted HTTPS request in the same flight (simulated payload inside real L2–L4 headers)." }
+      ], "HTTPS — Encrypted GET / (Simulated Payload)", tlsSimOpts);
       const https200 = buildUdpAppPayload([
-        { name: "Encrypted Response", value: "AEAD(HTTP/2 200 OK · <html>...)", raw: "AEAD[200 OK <h1>Example</h1>]", desc: "Encrypted HTML document delivered over TLS 1.3; browser decrypts, parses DOM, and paints the page!" }
-      ], "HTTPS — Encrypted 200 OK (Rendered)");
+        { name: "Encrypted Response", value: "AEAD(HTTP/2 200 OK · <html>...)", raw: "AEAD[200 OK <h1>Example</h1>]", desc: "Encrypted HTML document delivered over TLS 1.3; browser decrypts, parses DOM, and paints the page (simulated payload inside real L2–L4 headers)." }
+      ], "HTTPS — Encrypted 200 OK (Simulated Payload)", tlsSimOpts);
       const ujCSeq1 = 1001;
       const ujCSeq2 = ujCSeq1 + tlsCh.bytes.length;
       const ujCSeq3 = ujCSeq2 + httpsGet.bytes.length;
@@ -1566,20 +1570,24 @@
     }
 
     function buildTls13HandshakeProtocol() {
+      const tlsSimOpts = {
+        simulated: true,
+        simulatedNote: "Simulated payload: readable placeholder text inside byte-accurate Ethernet/IPv4/TCP headers — Wireshark decodes L2–L4, not binary RFC 8446 TLS records."
+      };
       const clientHello = buildUdpAppPayload([
-        { name: "TLS Record", value: "Handshake (0x16) · TLS 1.3 (0x0304)", raw: "TLS1.3:ClientHello ", desc: "TLS 1.3 ClientHello sent immediately after TCP handshake — includes cipher suites and key share in the very first flight." },
+        { name: "TLS Record", value: "Handshake (0x16) · TLS 1.3 (0x0304)", raw: "TLS1.3:ClientHello ", desc: "TLS 1.3 ClientHello sent immediately after TCP handshake — includes cipher suites and key share in the very first flight (simulated payload)." },
         { name: "Key Share (ECDHE)", value: "X25519 Ephemeral PubKey (32B)", raw: "KeyShare=X25519_PUB_C", desc: "By guessing X25519 up front, TLS 1.3 eliminates an entire round trip compared to TLS 1.2 (1-RTT total!)." }
-      ], "TLS 1.3 Record — ClientHello");
+      ], "TLS 1.3 Record — ClientHello (Simulated Payload)", tlsSimOpts);
 
       const serverHello = buildUdpAppPayload([
-        { name: "TLS Record", value: "ServerHello + EncryptedExtensions", raw: "TLS1.3:ServerHello ", desc: "Server selects TLS_AES_128_GCM_SHA256, returns its X25519 KeyShare, and immediately derives handshake keys!" },
+        { name: "TLS Record", value: "ServerHello + EncryptedExtensions", raw: "TLS1.3:ServerHello ", desc: "Server selects TLS_AES_128_GCM_SHA256, returns its X25519 KeyShare, and immediately derives handshake keys (simulated payload)." },
         { name: "Encrypted Auth", value: "{Certificate, CertVerify, Finished}", raw: "ENC[Cert+Verify+Fin]", desc: "Unlike TLS 1.2, the server's Certificate and Finished MAC are already encrypted inside the same 1-RTT flight!" }
-      ], "TLS 1.3 Record — ServerHello + Encrypted Flight");
+      ], "TLS 1.3 Record — ServerHello + Encrypted Flight (Simulated Payload)", tlsSimOpts);
 
       const clientFinished = buildUdpAppPayload([
-        { name: "Handshake Finish", value: "{Client Finished MAC}", raw: "TLS1.3:ClientFin ", desc: "Client verifies server certificate, derives traffic keys, and sends encrypted Finished MAC." },
+        { name: "Handshake Finish", value: "{Client Finished MAC}", raw: "TLS1.3:ClientFin ", desc: "Client verifies server certificate, derives traffic keys, and sends encrypted Finished MAC (simulated payload)." },
         { name: "Encrypted App Data", value: "AEAD(GET /index.html HTTP/2)", raw: "AEAD_GCM[GET /]", desc: "Client piggybacks its first encrypted HTTPS request right behind Finished — achieving true 1-RTT HTTPS!" }
-      ], "TLS 1.3 Record — Finished + Application Data");
+      ], "TLS 1.3 Record — Finished + Application Data (Simulated Payload)", tlsSimOpts);
 
       const tlsClientNext = 1001 + clientHello.bytes.length;
       const tlsServerNext = 5001 + serverHello.bytes.length;

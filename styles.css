@@ -922,6 +922,29 @@ kbd {
 
 .layer-card.collapsed .layer-chevron { transform: rotate(-90deg); }
 
+.sim-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.14);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+.layer-sim-note {
+  padding: 6px 12px;
+  background: rgba(251, 191, 36, 0.08);
+  border-bottom: 1px solid rgba(251, 191, 36, 0.22);
+  color: #fde68a;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
 .layer-meta {
   font-family: var(--font-mono);
   font-size: 10.5px;

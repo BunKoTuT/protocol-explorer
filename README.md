@@ -4,7 +4,7 @@
 
 # Protocol Explorer
 
-**An interactive, byte-accurate networking visualizer & laboratory spanning the entire OSI stack (L2 → L3 → L4 / TLS 1.3 → L7).**
+**An interactive networking visualizer & laboratory spanning the OSI stack (L2 → L7), with byte-accurate Ethernet, ARP, IPv4, ICMP, TCP, UDP, DNS & HTTP frames.**
 
 [![CI](https://github.com/BunKoTuT/protocol-explorer/actions/workflows/ci.yml/badge.svg)](https://github.com/BunKoTuT/protocol-explorer/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-38bdf8?style=flat&logo=githubpages)](https://bunkotut.github.io/protocol-explorer/)
@@ -20,7 +20,7 @@
   <img src="docs/hero-url-journey.png" alt="Protocol Explorer — What Happens When You Type a URL? Full-Stack Journey" width="100%" />
 </a>
 
-*Every frame is assembled byte-by-byte with real RFC 1071 checksums, interactive controls, contextual Lab Guides, live hex bit-flips, and one-click Wireshark `.pcap` export.*
+*Ethernet, ARP, IPv4, ICMP, TCP, UDP, DNS, and HTTP headers are assembled byte-by-byte with real RFC 1071 checksums, live hex bit-flips, and Wireshark `.pcap` export (TLS 1.3 carries clearly labeled simulated payloads inside real L2–L4 headers).*
 
 </div>
 
@@ -73,7 +73,8 @@
 
 ## ✨ Key Engineering Highlights
 
-- **Authentic Wire-Format Encoders (RFC 791 / 792 / 826 / 1035 / 1071 / 4271 / 8446):** Every frame is built byte-by-byte (`Ethernet II → ARP / IPv4 → ICMP / TCP / UDP → DNS / HTTP / TLS`) with real big-endian fields, TTL decrements, Source/Reverse NAT rewrites, and RFC 1071 one's-complement checksums.
+- **Byte-Accurate Core Wire Encoders (Ethernet II, ARP, IPv4, ICMP, TCP, UDP, DNS, HTTP/1.1):** Real big-endian header fields, RFC 826 ARP, RFC 791 fragmentation, RFC 792 ICMP quoted headers, RFC 1035 DNS labels, TCP `Seq`/`Ack` arithmetic, Source/Reverse NAT rewrites, and RFC 1071 one's-complement checksums.
+  - *Scope note on TLS 1.3 & control-plane payloads:* TLS 1.3 handshake/AEAD messages (and routing lab messages such as OSPF/RIP/BGP/DHCP) use readable **simulated payloads** inside byte-accurate Ethernet/IPv4/TCP/UDP headers and are explicitly labeled `Simulated Payload` in the Packet Inspector — so Wireshark decodes L2–L4 natively without pretending the placeholder text is binary RFC 8446 TLS records.
 - **Live Hex ⚡ Bit-Flip Checksum Lab:** Arm Bit-Flip Lab and click any hex byte (Shift+Click for MSB) to flip bits in transit and watch IPv4, TCP, UDP (pseudo-header), and ICMP (header+data) checksum verification react live.
 - **Zero-Dependency Wireshark `.pcap` Exporter:** Encodes standard libpcap binary files (`magic 0xa1b2c3d4`, v2.4, `LINKTYPE_ETHERNET = 1`) entirely client-side — preserving live bit-flips so Wireshark flags `[BAD CHECKSUM]`!
 - **Built-in 💡 Lab Guide on All 23 Scenarios:** Every scenario ships with a toggleable (`G`) contextual guide with one-click jump pills (`↗ Step 6 (NAT + SYN)`), concrete experiments, and key takeaways.
@@ -121,11 +122,11 @@ protocol-explorer/
 │   ├── routing.js              # L3 Control Plane algorithms (OSPF SPF, RIP, BGP)
 │   └── scenarios.js            # All 23 protocol scenarios & interactive lab builders
 ├── tests/
-│   ├── test_wire.js            # 1,412 assertions: RFC 791/792/826/1071, TCP Seq/Ack & full-23 sweep
+│   ├── test_wire.js            # 1,427 assertions: RFC 791/792/826/1071, TCP Seq/Ack & full-23 sweep
 │   ├── test_pcap.js            # 18 assertions: libpcap headers, microsecond rollover, E2E capture
 │   └── test_routing.js         # 18 assertions: Dijkstra SPF, RIP loops vs Poisoned Reverse, BGP
 ├── docs/                       # High-res showcase screenshots
-└── .github/workflows/ci.yml    # Automated syntax, 1,448-assertion test suite & DOM ID checks
+└── .github/workflows/ci.yml    # Automated syntax, 1,463-assertion test suite & DOM ID checks
 ```
 
 ---
@@ -140,7 +141,7 @@ cd protocol-explorer
 python3 -m http.server 8000
 # Open http://localhost:8000
 
-# Run full 1,448-assertion test suite (Node.js)
+# Run full 1,463-assertion test suite (Node.js)
 node tests/test_wire.js && node tests/test_pcap.js && node tests/test_routing.js
 ```
 
@@ -148,4 +149,4 @@ node tests/test_wire.js && node tests/test_pcap.js && node tests/test_routing.js
 
 - Implementing real wire-level protocol framing (Ethernet II, RFC 826 ARP, RFC 791 IPv4 fragmentation offsets, RFC 792 ICMP quoted headers, RFC 1035 DNS label encoding, and RFC 1071 checksums with/without IPv4 pseudo-headers).
 - Simulating L3 control-plane algorithms (Dijkstra SPF, Bellman-Ford Count-to-Infinity vs. Poisoned Reverse, BGP LocalPref policy selection) and L4 congestion control (TCP Tahoe vs. Reno `cwnd` sawtooth) deterministically from live user inputs.
-- Engineering a zero-dependency client-side `.pcap` binary encoder verified against Wireshark and backed by a 1,448-assertion GitHub Actions CI suite.
+- Engineering a zero-dependency client-side `.pcap` binary encoder verified against Wireshark and backed by a 1,463-assertion GitHub Actions CI suite.

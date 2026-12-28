@@ -1798,7 +1798,7 @@
             ${dropCross}
             <text x="${midX.toFixed(1)}" y="${showCross ? y - 7 : y - 5}" text-anchor="middle" fill="${hop.phaseColor}"
                   font-size="9.2" font-family="monospace" font-weight="${isSel ? 700 : 600}">
-              ${hop.id}. ${hop.badgeText}${(hop.dropped || hop.corrupted) ? " ✕" : ` (TTL ${hop.ttl})`}
+              ${hop.id}. ${hop.badgeText}${(hop.dropped || hop.corrupted) ? " ✕" : (typeof hop.ttl === "number" ? ` (TTL ${hop.ttl})` : "")}
             </text>
           </g>
         `;
@@ -1819,7 +1819,7 @@
           <td>${hop.protoLabel}</td>
           <td>${hop.srcIpStr}</td>
           <td>${hop.dstIpStr}</td>
-          <td>${hop.ttl}</td>
+          <td>${typeof hop.ttl === "number" ? hop.ttl : "—"}</td>
           <td><span class="flag-pill ${hop.flagClass}">${hop.badgeText}</span></td>
           <td>${hop.info}</td>
         </tr>
@@ -1950,10 +1950,11 @@
         return `
           <div class="layer-card ${layer.cssClass} ${isCollapsed ? "collapsed" : ""}" data-layer="${layer.id}">
             <div class="layer-header" data-toggle-layer="${layer.id}">
-              <div><span class="layer-chevron">▼</span>${layer.name}</div>
+              <div><span class="layer-chevron">▼</span>${layer.name}${layer.simulated ? `<span class="sim-badge">Simulated Payload</span>` : ""}</div>
               <span class="layer-meta">bytes ${layer.range[0]}–${layer.range[1]}</span>
             </div>
             <div class="layer-fields">
+              ${layer.simulatedNote ? `<div class="layer-sim-note">${layer.simulatedNote}</div>` : ""}
               ${layer.fields.map(f => {
                 let displayVal = f.value;
                 let isCorrupt = !!f.corrupted;
@@ -2625,11 +2626,11 @@
         takeaway: "Key insight: TCP guarantees ordered, lossless byte delivery by pairing sequence numbers, cumulative ACKs, and retransmission timers."
       },
       "tls-handshake": {
-        what: "Visualizes a modern TLS 1.3 (RFC 8446) 1-RTT HTTPS handshake using ephemeral X25519 ECDHE key exchange.",
+        what: "Visualizes a modern TLS 1.3 (RFC 8446) 1-RTT HTTPS handshake using ephemeral X25519 ECDHE key exchange. Ethernet/IPv4/TCP headers are wire-accurate; TLS record contents are clearly labeled simulated payloads.",
         steps: [
           "Step through <strong>Flight 1 (ClientHello + KeyShare)</strong> and <strong>Flight 2 (ServerHello + Encrypted Cert/Finished)</strong>.",
           "Notice that by <strong>Flight 3</strong>, the browser sends <code>{Client Finished}</code> and encrypted <code>GET /</code> together in 1 RTT!",
-          "Inspect the payload fields in the Packet Inspector to see why TLS 1.3 is faster and more private than TLS 1.2 (2 RTTs)."
+          "Inspect the Packet Inspector: Ethernet, IPv4, and TCP bytes/checksums are real wire format, while TLS records use readable simulated payloads."
         ],
         takeaway: "Key insight: Sending the X25519 key share inside ClientHello lets TLS 1.3 cut handshake latency in half (1 RTT)."
       },
