@@ -15,12 +15,12 @@
   <meta name="twitter:image" content="https://bunkotut.github.io/protocol-explorer/docs/hero-url-journey.png" />
   <meta name="theme-color" content="#060912" />
   <title>Protocol Explorer · Interactive Networking Visualizer</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=16" />
-  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png?v=16" />
-  <link rel="icon" type="image/svg+xml" href="./docs/logo.svg?v=16" />
-  <link rel="shortcut icon" href="./favicon.ico?v=16" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=16" />
-  <link rel="stylesheet" href="./styles.css?v=16" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=17" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png?v=17" />
+  <link rel="icon" type="image/svg+xml" href="./docs/logo.svg?v=17" />
+  <link rel="shortcut icon" href="./favicon.ico?v=17" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=17" />
+  <link rel="stylesheet" href="./styles.css?v=17" />
 </head>
 <body>
   <div class="layout">
@@ -143,7 +143,7 @@
         <div class="card-head">
           <div id="topology-title" class="card-title">Network Topology</div>
           <div class="head-actions">
-            <button id="btn-lab-guide" class="guide-toggle-btn active" type="button" title="Toggle Lab Guide (G)">
+            <button id="btn-lab-guide" class="guide-toggle-btn" type="button" aria-expanded="false" title="Toggle Lab Guide (G)">
               <span>💡 Lab Guide</span>
             </button>
             <span id="topology-hop-badge" class="panel-badge">—</span>
@@ -153,8 +153,8 @@
           </div>
         </div>
 
-        <!-- Contextual Per-Scenario Lab Guide -->
-        <div id="lab-guide-panel" class="lab-guide-panel">
+        <!-- Contextual Per-Scenario Lab Guide (collapsed by default so stage starts immediately above the fold) -->
+        <div id="lab-guide-panel" class="lab-guide-panel" hidden>
           <div class="guide-col guide-what">
             <div class="guide-kicker">WHAT IS THIS LAB?</div>
             <p id="guide-what-text" class="guide-summary"></p>
@@ -645,46 +645,52 @@
             <!-- Telemetry 2x2 Grid -->
             <g transform="translate(790, 134)">
               <rect x="0" y="0" width="144" height="54" rx="8" fill="#0d1526" stroke="#24314a" stroke-width="1" />
-              <text x="10" y="17" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">CWND</text>
+              <text x="10" y="17" fill="#94a3b8" font-size="9.5" font-weight="700" font-family="monospace">CWND</text>
               <text id="cc-stat-cwnd" x="10" y="38" fill="#38bdf8" font-size="16" font-weight="800" font-family="monospace">1 MSS</text>
-              <text id="cc-stat-bytes" x="134" y="38" text-anchor="end" fill="#64748b" font-size="9" font-family="monospace">1,460 B</text>
+              <text id="cc-stat-bytes" x="134" y="38" text-anchor="end" fill="#94a3b8" font-size="9.5" font-family="monospace">1,460 B</text>
 
               <rect x="156" y="0" width="144" height="54" rx="8" fill="#0d1526" stroke="#24314a" stroke-width="1" />
-              <text x="166" y="17" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">SSTHRESH</text>
+              <text x="166" y="17" fill="#94a3b8" font-size="9.5" font-weight="700" font-family="monospace">SSTHRESH</text>
               <text id="cc-stat-ssthresh" x="166" y="38" fill="#fbbf24" font-size="16" font-weight="800" font-family="monospace">8 MSS</text>
 
               <rect x="0" y="64" width="300" height="56" rx="8" fill="#0d1526" stroke="#24314a" stroke-width="1" />
-              <text x="10" y="81" fill="#64748b" font-size="9" font-weight="700" font-family="monospace">PHASE &amp; UPDATE RULE</text>
+              <text x="10" y="81" fill="#94a3b8" font-size="9.5" font-weight="700" font-family="monospace">PHASE &amp; UPDATE RULE</text>
               <text id="cc-stat-state" x="10" y="100" fill="#38bdf8" font-size="12" font-weight="800" font-family="monospace">SLOW START</text>
-              <text id="cc-stat-rule" x="10" y="114" fill="#94a3b8" font-size="9.5" font-family="monospace">cwnd doubles each RTT (+1 per ACK)</text>
+              <text id="cc-stat-rule" x="10" y="114" fill="#cbd5e1" font-size="10" font-family="monospace">cwnd doubles each RTT (+1 per ACK)</text>
             </g>
           </g>
 
           <!-- =============================================================
-               TOPOLOGY E: L3 CONTROL PLANE — ROUTING ALGORITHMS (OSPF / RIP / BGP)
+               TOPOLOGY E: L3 CONTROL PLANE & FULL-STACK / L2 DYNAMIC STAGE
                ============================================================= -->
           <g id="topo-l3-routing" style="display:none;">
-            <!-- Left Panel: Interactive AS / Router Graph -->
-            <rect x="14" y="10" width="716" height="260" rx="12" fill="rgba(10, 16, 30, 0.82)" stroke="#24314a" stroke-width="1.2" />
-            <text id="rt-canvas-title" x="30" y="30" fill="#e2e8f0" font-size="10.5" font-weight="700" font-family="monospace">OSPF LINK-STATE TOPOLOGY</text>
-            <text id="rt-canvas-sub" x="714" y="30" text-anchor="end" fill="#94a3b8" font-size="9.5" font-family="monospace">SPT Edges Highlighted in Emerald</text>
+            <!-- Left Panel: Interactive AS / Router / Full-Stack Graph -->
+            <rect id="rt-left-bg" x="14" y="10" width="716" height="260" rx="12" fill="rgba(10, 16, 30, 0.86)" stroke="#334155" stroke-width="1.2" />
+            <text id="rt-canvas-title" x="30" y="30" fill="#f1f5f9" font-size="11" font-weight="700" font-family="monospace">OSPF LINK-STATE TOPOLOGY</text>
+            <text id="rt-canvas-sub" x="714" y="30" text-anchor="end" fill="#cbd5e1" font-size="10" font-family="monospace">SPT Edges Highlighted in Emerald</text>
             <g id="rt-edges"></g>
             <path id="rt-link-0-fwd" class="link-path" d="M 105 145 L 265 222" fill="none" stroke="transparent" stroke-width="3.5" />
             <path id="rt-link-0-rev" class="link-path" d="M 265 222 L 105 145" fill="none" stroke="transparent" stroke-width="3.5" />
             <g id="rt-nodes"></g>
             <g id="rt-extra"></g>
 
-            <!-- Right Panel: Live Forwarding / Distance-Vector / BGP RIB Table -->
-            <rect x="744" y="10" width="362" height="260" rx="12" fill="rgba(10, 16, 30, 0.82)" stroke="#24314a" stroke-width="1.2" />
-            <text id="rt-table-title" x="760" y="30" fill="#fbbf24" font-size="10.5" font-weight="700" font-family="monospace">FORWARDING TABLE</text>
-            <text id="rt-table-badge" x="1090" y="30" text-anchor="end" fill="#94a3b8" font-size="9.5" font-family="monospace">LIVE</text>
-            <g id="rt-table-body"></g>
+            <!-- Right Panel: Live Checklist / Forwarding / Frag / Terminal Table (stacks below on mobile) -->
+            <g id="rt-right-panel">
+              <rect x="744" y="10" width="362" height="260" rx="12" fill="rgba(10, 16, 30, 0.86)" stroke="#334155" stroke-width="1.2" />
+              <text id="rt-table-title" x="760" y="30" fill="#fbbf24" font-size="11" font-weight="700" font-family="monospace">FORWARDING TABLE</text>
+              <text id="rt-table-badge" x="1090" y="30" text-anchor="end" fill="#cbd5e1" font-size="10" font-weight="700" font-family="monospace">LIVE</text>
+              <g id="rt-table-body"></g>
+            </g>
           </g>
 
-          <!-- ANIMATED TRAVELING PACKET PILL (Shared across all topologies) -->
+          <!-- ANIMATED TRAVELING PACKET PILL (Shared across all topologies; offset above link so it never hides nodes) -->
           <g id="packet-sprite" transform="translate(164, 108)" filter="url(#glow-active)">
-            <rect id="packet-pill-bg" x="-42" y="-14" width="84" height="28" rx="14" fill="#38bdf8" stroke="#f8fafc" stroke-width="1.8" />
-            <text id="packet-pill-text" y="4" text-anchor="middle" fill="#090d16" font-size="10.5" font-weight="800" font-family="monospace">SYN</text>
+            <line id="packet-stem" x1="0" y1="-5" x2="0" y2="-13" stroke="#f8fafc" stroke-width="1.6" stroke-opacity="0.7" style="display:none;" />
+            <circle id="packet-anchor-dot" cx="0" cy="0" r="4.5" fill="#38bdf8" stroke="#f8fafc" stroke-width="1.8" style="display:none;" />
+            <g id="packet-pill-group">
+              <rect id="packet-pill-bg" x="-42" y="-14" width="84" height="28" rx="14" fill="#38bdf8" stroke="#f8fafc" stroke-width="1.8" />
+              <text id="packet-pill-text" y="4" text-anchor="middle" fill="#090d16" font-size="10.5" font-weight="800" font-family="monospace">SYN</text>
+            </g>
           </g>
 
           <!-- PACKET DROP / CHECKSUM FAIL INDICATOR -->
@@ -703,6 +709,14 @@
           <div class="narrative-text">
             <h4 id="narrative-title"></h4>
             <p id="narrative-desc"></p>
+            <div id="predict-box" class="predict-box" hidden>
+              <div class="predict-head">
+                <span class="predict-kicker">🧠 Predict Before Reveal</span>
+                <span id="predict-question" class="predict-q"></span>
+              </div>
+              <div id="predict-options" class="predict-opts"></div>
+              <div id="predict-feedback" class="predict-feedback" hidden></div>
+            </div>
           </div>
         </div>
 
@@ -837,10 +851,10 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./js/wire.js?v=16"></script>
-  <script src="./js/pcap.js?v=16"></script>
-  <script src="./js/routing.js?v=16"></script>
-  <script src="./js/scenarios.js?v=16"></script>
-  <script src="./app.js?v=16"></script>
+  <script src="./js/wire.js?v=17"></script>
+  <script src="./js/pcap.js?v=17"></script>
+  <script src="./js/routing.js?v=17"></script>
+  <script src="./js/scenarios.js?v=17"></script>
+  <script src="./app.js?v=17"></script>
 </body>
 </html>

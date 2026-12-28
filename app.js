@@ -33,7 +33,8 @@
       hoveredRange: null,
       collapsedLayers: {},
       bitFlipMode: false,
-      flippedBytes: {}
+      flippedBytes: {},
+      predictAnswers: {}
     };
 
     const getProto = () => PROTOCOLS[state.protocolId];
@@ -99,6 +100,10 @@
       bgpPolicyShortest: document.getElementById("bgp-policy-shortest"),
       bgpPolicyLp: document.getElementById("bgp-policy-lp"),
       topoL3Routing: document.getElementById("topo-l3-routing"),
+      networkSvg: document.getElementById("network-svg"),
+      svgBgRect: document.getElementById("svg-bg-rect"),
+      rtLeftBg: document.getElementById("rt-left-bg"),
+      rtRightPanel: document.getElementById("rt-right-panel"),
       rtCanvasTitle: document.getElementById("rt-canvas-title"),
       rtCanvasSub: document.getElementById("rt-canvas-sub"),
       rtEdges: document.getElementById("rt-edges"),
@@ -140,6 +145,9 @@
       tdRecurLinks: document.getElementById("td-recur-links"),
       tdLbl1Rev: document.getElementById("td-lbl-1-rev"),
       packetSprite: document.getElementById("packet-sprite"),
+      packetAnchorDot: document.getElementById("packet-anchor-dot"),
+      packetStem: document.getElementById("packet-stem"),
+      packetPillGroup: document.getElementById("packet-pill-group"),
       packetPillBg: document.getElementById("packet-pill-bg"),
       packetPillText: document.getElementById("packet-pill-text"),
       dropMarker: document.getElementById("drop-marker"),
@@ -148,6 +156,10 @@
       narrativePill: document.getElementById("narrative-step-pill"),
       narrativeTitle: document.getElementById("narrative-title"),
       narrativeDesc: document.getElementById("narrative-desc"),
+      predictBox: document.getElementById("predict-box"),
+      predictQuestion: document.getElementById("predict-question"),
+      predictOptions: document.getElementById("predict-options"),
+      predictFeedback: document.getElementById("predict-feedback"),
 
       seqPanelTitle: document.getElementById("seq-panel-title"),
       seqWrap: document.getElementById("seq-wrap"),
@@ -201,19 +213,130 @@
     };
 
     /* =========================================================================
-       5. BADGE STYLING & LIVE DEVICE STATES
+       5. RESPONSIVE PORTRAIT LAYOUT, BADGE STYLING & LIVE DEVICE STATES
        ========================================================================= */
+    const mobileMQ = window.matchMedia ? window.matchMedia("(max-width: 760px)") : { matches: false };
+    const isMobileStage = () => !!mobileMQ.matches;
+
+    function getMobileNodePositions(nodes, modeKey) {
+      const presets = {
+        "url-journey": {
+          "Browser":     { x: 195, y: 60 },
+          "Local DNS":   { x: 96,  y: 144 },
+          "Gateway NAT": { x: 294, y: 144 },
+          "Internet":    { x: 195, y: 214 },
+          "example.com": { x: 195, y: 280 }
+        },
+        "arp": {
+          "Host A":    { x: 195, y: 68 },
+          "L2 Switch": { x: 195, y: 152 },
+          "Host B":    { x: 96,  y: 252 },
+          "Gateway":   { x: 294, y: 252 }
+        },
+        "switch": {
+          "Host A":    { x: 195, y: 68 },
+          "L2 Switch": { x: 195, y: 152 },
+          "Host B":    { x: 96,  y: 252 },
+          "Host C":    { x: 294, y: 252 }
+        },
+        "dhcp": {
+          "New Host":    { x: 195, y: 70 },
+          "L2 Switch":   { x: 195, y: 164 },
+          "DHCP Server": { x: 195, y: 262 }
+        },
+        "ipv4-frag": {
+          "Sender":    { x: 195, y: 70 },
+          "Router R1": { x: 195, y: 164 },
+          "Receiver":  { x: 195, y: 262 }
+        },
+        "traceroute": {
+          "Your Mac": { x: 102, y: 68 },
+          "R1 Home":  { x: 288, y: 118 },
+          "R2 ISP":   { x: 102, y: 170 },
+          "R3 Core":  { x: 288, y: 220 },
+          "Target":   { x: 195, y: 274 }
+        },
+        "ospf": {
+          "u": { x: 195, y: 78 },
+          "v": { x: 98,  y: 142 },
+          "x": { x: 292, y: 142 },
+          "w": { x: 98,  y: 222 },
+          "y": { x: 292, y: 222 },
+          "z": { x: 195, y: 286 }
+        },
+        "rip": {
+          "x": { x: 195, y: 80 },
+          "y": { x: 96,  y: 214 },
+          "z": { x: 294, y: 214 }
+        },
+        "bgp": {
+          "AS1": { x: 195, y: 70 },
+          "AS2": { x: 98,  y: 138 },
+          "AS3": { x: 292, y: 176 },
+          "AS5": { x: 98,  y: 218 },
+          "AS4": { x: 195, y: 278 }
+        }
+      };
+      const map = presets[modeKey];
+      return nodes.map(n => (map && map[n.id]) ? { ...n, x: map[n.id].x, y: map[n.id].y } : n);
+    }
+
+    function applyResponsiveSvgLayout(proto) {
+      const mobile = isMobileStage();
+      const isDynamic = proto.topology === "l2-lan" || proto.topology === "l3-routing";
+      if (mobile && isDynamic) {
+        el.networkSvg.setAttribute("viewBox", "0 0 390 622");
+        el.networkSvg.classList.add("mobile-portrait");
+        el.networkSvg.classList.remove("mobile-scroll");
+        el.svgBgRect.setAttribute("width", "390");
+        el.svgBgRect.setAttribute("height", "622");
+        el.rtLeftBg.setAttribute("x", "8");
+        el.rtLeftBg.setAttribute("y", "8");
+        el.rtLeftBg.setAttribute("width", "374");
+        el.rtLeftBg.setAttribute("height", "332");
+        el.rtCanvasTitle.setAttribute("x", "20");
+        el.rtCanvasTitle.setAttribute("y", "26");
+        el.rtCanvasSub.setAttribute("x", "370");
+        el.rtCanvasSub.setAttribute("y", "26");
+        el.rtRightPanel.setAttribute("transform", "translate(-730, 342)");
+      } else {
+        el.networkSvg.setAttribute("viewBox", "0 0 1120 280");
+        el.networkSvg.classList.remove("mobile-portrait");
+        el.networkSvg.classList.toggle("mobile-scroll", mobile && !isDynamic);
+        el.svgBgRect.setAttribute("width", "1120");
+        el.svgBgRect.setAttribute("height", "280");
+        el.rtLeftBg.setAttribute("x", "14");
+        el.rtLeftBg.setAttribute("y", "10");
+        el.rtLeftBg.setAttribute("width", "716");
+        el.rtLeftBg.setAttribute("height", "260");
+        el.rtCanvasTitle.setAttribute("x", "30");
+        el.rtCanvasTitle.setAttribute("y", "30");
+        el.rtCanvasSub.setAttribute("x", "714");
+        el.rtCanvasSub.setAttribute("y", "30");
+        el.rtRightPanel.setAttribute("transform", "");
+      }
+    }
+
     function renderL2LanStage() {
       const proto = getProto();
       const hop = proto.hops[state.hopIndex];
       const st = hop.l2Step;
       const mode = proto.l2Mode;
       const data = proto.l2Data;
-      const byId = Object.fromEntries(data.nodes.map(n => [n.id, n]));
+      const mobile = isMobileStage();
+      const dispNodes = mobile ? getMobileNodePositions(data.nodes, mode) : data.nodes;
+      state.activeStageNodes = dispNodes.map(n => ({
+        x: n.x, y: n.y, hw: n.isSwitch ? 48 : 58, hh: n.isSwitch ? 23 : 26
+      }));
+      const byId = Object.fromEntries(dispNodes.map(n => [n.id, n]));
+      const bannerX = mobile ? 18 : 26;
+      const bannerY = mobile ? 309 : 240;
+      const bannerW = mobile ? 354 : 476;
+      const bannerCx = bannerX + bannerW / 2;
 
       // Find exact multi-hop topology path from st.from -> st.to via BFS over data.edges
       const adj = {};
-      data.nodes.forEach(n => { adj[n.id] = []; });
+      dispNodes.forEach(n => { adj[n.id] = []; });
       data.edges.forEach(e => { adj[e.u].push(e.v); adj[e.v].push(e.u); });
       const queue = [[st.from]];
       const seen = new Set([st.from]);
@@ -259,46 +382,46 @@
         const a = byId[e.u], b = byId[e.v];
         const emx = (a.x + b.x) / 2, emy = (a.y + b.y) / 2;
         const isActive = activePairs.has(`${e.u}|${e.v}`);
-        const col = isActive ? hop.phaseColor : "#334155";
+        const col = isActive ? hop.phaseColor : "#475569";
         return `
           <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${isActive ? 3.2 : 2}" stroke-dasharray="${isActive ? "" : "5 4"}" />
-          <rect x="${(emx - 22).toFixed(1)}" y="${(emy - 9).toFixed(1)}" width="44" height="17" rx="4" fill="#0f172a" stroke="${col}" stroke-width="1" />
-          <text x="${emx.toFixed(1)}" y="${(emy + 3).toFixed(1)}" text-anchor="middle" fill="${isActive ? hop.phaseColor : "#94a3b8"}" font-size="8.6" font-weight="700" font-family="monospace">${e.port}</text>
+          <rect x="${(emx - 24).toFixed(1)}" y="${(emy - 9.5).toFixed(1)}" width="48" height="18" rx="4" fill="#0f172a" stroke="${col}" stroke-width="1" />
+          <text x="${emx.toFixed(1)}" y="${(emy + 3.5).toFixed(1)}" text-anchor="middle" fill="${isActive ? hop.phaseColor : "#cbd5e1"}" font-size="9.2" font-weight="700" font-family="monospace">${e.port}</text>
         `;
       }).join("");
 
       // Draw LAN hosts & intermediate nodes
-      el.rtNodes.innerHTML = data.nodes.map(n => {
+      el.rtNodes.innerHTML = dispNodes.map(n => {
         const isEndpoint = n.id === st.from || n.id === st.to;
         const isOnPath = routeNodeSet.has(n.id);
         if (n.isSwitch) {
           return `
             <g transform="translate(${n.x}, ${n.y})">
-              <rect x="-44" y="-24" width="88" height="48" rx="10" fill="#0f172a" stroke="${isOnPath ? hop.phaseColor : n.color}" stroke-width="${isEndpoint ? 2.8 : isOnPath ? 2.4 : 1.8}" ${isEndpoint ? 'filter="url(#glow-active)"' : ""} />
+              <rect x="-48" y="-23" width="96" height="46" rx="10" fill="#0f172a" stroke="${isOnPath ? hop.phaseColor : n.color}" stroke-width="${isEndpoint ? 2.8 : isOnPath ? 2.4 : 1.8}" ${isEndpoint ? 'filter="url(#glow-active)"' : ""} />
               <text y="-2" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="800" font-family="monospace">${n.id}</text>
-              <text y="13" text-anchor="middle" fill="#c084fc" font-size="8.8" font-family="monospace">${n.role}</text>
+              <text y="13" text-anchor="middle" fill="#d8b4fe" font-size="9.5" font-weight="600" font-family="monospace">${n.role}</text>
             </g>
           `;
         }
         return `
           <g transform="translate(${n.x}, ${n.y})">
-            <rect x="-56" y="-26" width="112" height="52" rx="11" fill="#0f172a" stroke="${isEndpoint ? hop.phaseColor : isOnPath ? n.color : n.color}" stroke-width="${isEndpoint ? 2.8 : isOnPath ? 2.3 : 1.8}" ${isEndpoint ? 'filter="url(#glow-active)"' : ""} />
-            <text y="-7" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="800" font-family="monospace">${n.id}</text>
-            <text y="6" text-anchor="middle" fill="${n.color}" font-size="9" font-weight="700" font-family="monospace">${n.role}</text>
-            <text y="18" text-anchor="middle" fill="#64748b" font-size="8" font-family="monospace">${n.mac}</text>
+            <rect x="-58" y="-26" width="116" height="52" rx="11" fill="#0f172a" stroke="${isEndpoint ? hop.phaseColor : isOnPath ? n.color : n.color}" stroke-width="${isEndpoint ? 2.8 : isOnPath ? 2.3 : 1.8}" ${isEndpoint ? 'filter="url(#glow-active)"' : ""} />
+            <text y="-7" text-anchor="middle" fill="#f8fafc" font-size="11.8" font-weight="800" font-family="monospace">${n.id}</text>
+            <text y="6.5" text-anchor="middle" fill="${n.color}" font-size="9.8" font-weight="700" font-family="monospace">${n.role}</text>
+            <text y="19" text-anchor="middle" fill="#94a3b8" font-size="8.8" font-weight="600" font-family="monospace">${n.mac}</text>
           </g>
         `;
       }).join("");
 
       if (mode === "url-journey") {
-        el.rtCanvasTitle.textContent = "WHAT HAPPENS WHEN YOU TYPE https://example.com/?";
-        el.rtCanvasSub.textContent = `Step ${hop.id} of ${proto.hops.length} · Full L2 → L7 Stack`;
+        el.rtCanvasTitle.textContent = mobile ? "https://example.com/ (L2→L7)" : "WHAT HAPPENS WHEN YOU TYPE https://example.com/?";
+        el.rtCanvasSub.textContent = mobile ? `Step ${hop.id}/${proto.hops.length}` : `Step ${hop.id} of ${proto.hops.length} · Cold-Cache L2 → L7`;
         const stageNames = ["1. L2 ARP (0x0806)", "2. L7 DNS (UDP/53)", "3. L4 TCP + L3 NAT", "4. TLS 1.3 (1-RTT)", "5. HTTPS 200 OK"];
         const stageCols  = ["#f472b6", "#fb7185", "#38bdf8", "#c084fc", "#34d399"];
         const stageVals  = [st.summary.arp, st.summary.dns, st.summary.tcp, st.summary.tls, st.summary.http];
         el.rtExtra.innerHTML = `
-          <rect x="26" y="240" width="430" height="22" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
-          <text x="241" y="254.5" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="monospace">ACTIVE LAYER: ${stageNames[st.stage]} · ${hop.badgeText}</text>
+          <rect x="${bannerX}" y="${bannerY}" width="${bannerW}" height="22" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="${bannerCx}" y="${bannerY + 14.5}" text-anchor="middle" fill="#f1f5f9" font-size="9.8" font-weight="700" font-family="monospace">ACTIVE: ${stageNames[st.stage]} · ${hop.badgeText}</text>
         `;
         el.rtTableTitle.textContent = "FULL-STACK JOURNEY CHECKLIST";
         el.rtTableBadge.textContent = `STAGE ${st.stage + 1} / 5`;
@@ -306,20 +429,22 @@
           const y = 44 + idx * 43;
           const done = idx < st.stage || (idx === 4 && hop.id === proto.hops.length);
           const active = idx === st.stage && !done;
-          const col = done ? "#34d399" : active ? stageCols[idx] : "#334155";
+          const borderCol = done ? "#34d399" : active ? stageCols[idx] : "#475569";
+          const titleCol = done ? "#34d399" : active ? stageCols[idx] : "#cbd5e1";
+          const valCol = done ? "#a7f3d0" : active ? "#ffffff" : "#94a3b8";
           const icon = done ? "✓" : active ? "▶" : "○";
           return `
-            <rect x="758" y="${y}" width="334" height="35" rx="7" fill="${active ? "rgba(56,189,248,0.12)" : done ? "rgba(52,211,153,0.08)" : "rgba(15,23,42,0.55)"}" stroke="${col}" stroke-width="${active ? 1.6 : 1}" />
-            <text x="772" y="${y + 21}" fill="${col}" font-size="11" font-weight="800" font-family="monospace">${icon} ${name}</text>
-            <text x="1082" y="${y + 21}" text-anchor="end" fill="${done ? "#a7f3d0" : active ? "#f8fafc" : "#64748b"}" font-size="9.2" font-weight="700" font-family="monospace">${stageVals[idx]}</text>
+            <rect x="758" y="${y}" width="334" height="35" rx="7" fill="${active ? "rgba(56,189,248,0.16)" : done ? "rgba(52,211,153,0.10)" : "rgba(15,23,42,0.72)"}" stroke="${borderCol}" stroke-width="${active ? 1.8 : 1.1}" />
+            <text x="772" y="${y + 21.5}" fill="${titleCol}" font-size="11.5" font-weight="800" font-family="monospace">${icon} ${name}</text>
+            <text x="1082" y="${y + 21.5}" text-anchor="end" fill="${valCol}" font-size="10" font-weight="700" font-family="monospace">${stageVals[idx]}</text>
           `;
         }).join("");
       } else if (mode === "arp") {
-        el.rtCanvasTitle.textContent = "LAYER 2 LAN · ARP (RFC 826 · ETHERTYPE 0x0806)";
-        el.rtCanvasSub.textContent = "Broadcast FF:FF:FF:FF:FF:FF → Unicast Reply";
+        el.rtCanvasTitle.textContent = mobile ? "L2 ARP (0x0806)" : "LAYER 2 LAN · ARP (RFC 826 · ETHERTYPE 0x0806)";
+        el.rtCanvasSub.textContent = mobile ? `Step ${hop.id}/${proto.hops.length}` : "Broadcast FF:FF:FF:FF:FF:FF → Unicast Reply";
         el.rtExtra.innerHTML = `
-          <rect x="26" y="240" width="440" height="22" rx="6" fill="rgba(244,114,182,0.12)" stroke="#f472b6" stroke-width="1" />
-          <text x="246" y="254.5" text-anchor="middle" fill="#fbcfe8" font-size="9.5" font-weight="700" font-family="monospace">${st.banner}</text>
+          <rect x="${bannerX}" y="${bannerY}" width="${bannerW}" height="22" rx="6" fill="rgba(244,114,182,0.14)" stroke="#f472b6" stroke-width="1" />
+          <text x="${bannerCx}" y="${bannerY + 14.5}" text-anchor="middle" fill="#fbcfe8" font-size="9.6" font-weight="700" font-family="monospace">${st.banner}</text>
         `;
         el.rtTableTitle.textContent = "ARP CACHE TABLE (IP → MAC)";
         el.rtTableBadge.textContent = `${st.arpTable.length} ENTRY`;
@@ -355,11 +480,11 @@
         el.rtTableBody.innerHTML = tbl;
       } else if (mode === "dhcp") {
         const l = st.lease;
-        el.rtCanvasTitle.textContent = "DHCP DORA BOOTSTRAPPING · UDP PORTS 68 ↔ 67";
-        el.rtCanvasSub.textContent = `Client State: ${l.state}`;
+        el.rtCanvasTitle.textContent = mobile ? "DHCP DORA (UDP 68↔67)" : "DHCP DORA BOOTSTRAPPING · UDP PORTS 68 ↔ 67";
+        el.rtCanvasSub.textContent = `State: ${l.state}`;
         el.rtExtra.innerHTML = `
-          <rect x="26" y="240" width="440" height="22" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
-          <text x="246" y="254.5" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700" font-family="monospace">DORA: Discover (Bcast) → Offer → Request (Bcast) → ACK</text>
+          <rect x="${bannerX}" y="${bannerY}" width="${bannerW}" height="22" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="${bannerCx}" y="${bannerY + 14.5}" text-anchor="middle" fill="#f1f5f9" font-size="9.5" font-weight="700" font-family="monospace">DORA: Discover → Offer → Request → ACK</text>
         `;
         el.rtTableTitle.textContent = "CLIENT INTERFACE & DHCP LEASE";
         el.rtTableBadge.textContent = l.state;
@@ -380,18 +505,18 @@
           `;
         }).join("");
       } else if (mode === "ipv4-frag") {
-        el.rtCanvasTitle.textContent = "IPv4 FRAGMENTATION & REASSEMBLY · RFC 791";
-        el.rtCanvasSub.textContent = `Orig ${st.origSize}B → Out MTU ${st.mtu}B (Max Data ${st.maxData}B/frag)`;
+        el.rtCanvasTitle.textContent = mobile ? "IPv4 FRAGMENTATION (RFC 791)" : "IPv4 FRAGMENTATION & REASSEMBLY · RFC 791";
+        el.rtCanvasSub.textContent = mobile ? `${st.origSize}B → MTU ${st.mtu}B` : `Orig ${st.origSize}B → Out MTU ${st.mtu}B (Max Data ${st.maxData}B/frag)`;
         const bannerText = st.currentFragIdx < 0
-          ? `Original ${st.origSize}B Datagram (ID=0x7777, DF=0) → Checking MTU ${st.mtu}B`
+          ? `Orig ${st.origSize}B (ID=0x7777, DF=0) → Check MTU ${st.mtu}B`
           : st.fragments.length === 1
-          ? `No Fragmentation Needed (${st.origSize}B ≤ MTU ${st.mtu}B) · Forwarded Intact ✓`
+          ? `No Split Needed (${st.origSize}B ≤ MTU ${st.mtu}B) · Forwarded ✓`
           : st.reassembled
-          ? `Frag #${st.fragments.length}/${st.fragments.length} (MF=0) Arrived → Reassembled ${st.origSize}B ✓`
-          : `Frag #${st.currentFragIdx + 1}/${st.fragments.length}: ${st.fragments[st.currentFragIdx].totalLen}B · MF=1 · Off=${st.fragments[st.currentFragIdx].offsetUnits} (×8B)`;
+          ? `Frag #${st.fragments.length}/${st.fragments.length} (MF=0) → Reassembled ${st.origSize}B ✓`
+          : `Frag #${st.currentFragIdx + 1}/${st.fragments.length}: ${st.fragments[st.currentFragIdx].totalLen}B · MF=1 · Off=${st.fragments[st.currentFragIdx].offsetUnits}`;
         el.rtExtra.innerHTML = `
-          <rect x="26" y="240" width="486" height="22" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
-          <text x="269" y="254.5" text-anchor="middle" fill="#f1f5f9" font-size="9.4" font-weight="700" font-family="monospace">${bannerText}</text>
+          <rect x="${bannerX}" y="${bannerY}" width="${bannerW}" height="22" rx="6" fill="rgba(56,189,248,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="${bannerCx}" y="${bannerY + 14.5}" text-anchor="middle" fill="#f1f5f9" font-size="9.4" font-weight="700" font-family="monospace">${bannerText}</text>
         `;
         el.rtTableTitle.textContent = "RFC 791 FRAGMENTATION TABLE (ID=0x7777)";
         el.rtTableBadge.textContent = `${st.fragments.length} FRAG${st.fragments.length > 1 ? "S" : ""}`;
@@ -432,11 +557,11 @@
         `;
         el.rtTableBody.innerHTML = tbl;
       } else if (mode === "traceroute") {
-        el.rtCanvasTitle.textContent = "ICMP TRACEROUTE · TTL=1, 2, 3, 4 HOP DISCOVERY";
-        el.rtCanvasSub.textContent = `RFC 792 · ${data.firewallHop2 ? "Hop 2 Firewall (* * *)" : "Normal 4-Hop Internet Path"}`;
+        el.rtCanvasTitle.textContent = mobile ? "ICMP TRACEROUTE (TTL 1..4)" : "ICMP TRACEROUTE · TTL=1, 2, 3, 4 HOP DISCOVERY";
+        el.rtCanvasSub.textContent = mobile ? `TTL=${st.probeTtl}` : `RFC 792 · ${data.firewallHop2 ? "Hop 2 Firewall (* * *)" : "Normal 4-Hop Internet Path"}`;
         el.rtExtra.innerHTML = `
-          <rect x="26" y="240" width="520" height="22" rx="6" fill="rgba(163,230,53,0.10)" stroke="${hop.phaseColor}" stroke-width="1" />
-          <text x="286" y="254.5" text-anchor="middle" fill="#f1f5f9" font-size="9.3" font-weight="700" font-family="monospace">${st.statusBanner}</text>
+          <rect x="${bannerX}" y="${bannerY}" width="${bannerW}" height="22" rx="6" fill="rgba(163,230,53,0.12)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="${bannerCx}" y="${bannerY + 14.5}" text-anchor="middle" fill="#f1f5f9" font-size="9.2" font-weight="700" font-family="monospace">${st.statusBanner}</text>
         `;
         el.rtTableTitle.textContent = "TERMINAL · traceroute -n example.com";
         el.rtTableBadge.textContent = `TTL ${st.probeTtl} / 4`;
@@ -473,11 +598,11 @@
         el.rtTableBody.innerHTML = tbl;
       } else {
         // Switch Self-Learning MAC Forwarding Table
-        el.rtCanvasTitle.textContent = "ETHERNET L2 SWITCH · SELF-LEARNING MAC TABLE";
-        el.rtCanvasSub.textContent = data.warm ? "Warm Table (0 Floods)" : "Cold Start (Learn → Flood → Unicast)";
+        el.rtCanvasTitle.textContent = mobile ? "L2 SWITCH MAC LEARNING" : "ETHERNET L2 SWITCH · SELF-LEARNING MAC TABLE";
+        el.rtCanvasSub.textContent = data.warm ? "Warm Table (0 Floods)" : "Cold Start";
         el.rtExtra.innerHTML = `
-          <rect x="26" y="240" width="468" height="22" rx="6" fill="rgba(192,132,252,0.14)" stroke="${hop.phaseColor}" stroke-width="1" />
-          <text x="260" y="254.5" text-anchor="middle" fill="#f1f5f9" font-size="9.5" font-weight="700" font-family="monospace">${st.action}</text>
+          <rect x="${bannerX}" y="${bannerY}" width="${bannerW}" height="22" rx="6" fill="rgba(192,132,252,0.14)" stroke="${hop.phaseColor}" stroke-width="1" />
+          <text x="${bannerCx}" y="${bannerY + 14.5}" text-anchor="middle" fill="#f1f5f9" font-size="9.4" font-weight="700" font-family="monospace">${st.action}</text>
         `;
         el.rtTableTitle.textContent = "SWITCH MAC FORWARDING TABLE";
         el.rtTableBadge.textContent = `${st.macTable.length} / 3 LEARNED`;
@@ -514,9 +639,17 @@
       const st = hop.rtStep;
       const mode = proto.rtMode;
       const data = proto.rtData;
+      const mobile = isMobileStage();
+      const rawNodes = mode === "ospf" ? data.graph.nodes : data.nodes;
+      const dispNodes = mobile ? getMobileNodePositions(rawNodes, mode) : rawNodes;
+      state.activeStageNodes = dispNodes.map(n => ({
+        x: n.x, y: n.y, hw: mode === "bgp" ? 36 : 26, hh: mode === "ospf" ? 34 : 26
+      }));
+      const dispById = Object.fromEntries(dispNodes.map(n => [n.id, n]));
 
       // Update dynamic animated path between hop's source & target router coordinates
-      const pA = hop.rtFromPt, pB = hop.rtToPt;
+      const pA = dispById[st.from] || hop.rtFromPt;
+      const pB = dispById[st.to] || hop.rtToPt;
       const mx = (pA.x + pB.x) / 2, my = (pA.y + pB.y) / 2;
       const dx = pB.x - pA.x, dy = pB.y - pA.y;
       const dist = Math.hypot(dx, dy) || 1;
@@ -528,9 +661,9 @@
       TOPO_LINKS["l3-routing"][0].rev.setAttribute("d", "");
 
       if (mode === "ospf") {
-        const nodes = data.graph.nodes;
+        const nodes = dispNodes;
         const edges = data.graph.edges;
-        const nodeById = Object.fromEntries(nodes.map(n => [n.id, n]));
+        const nodeById = dispById;
         const sptSet = new Set(st.sptEdges);
         const visSet = new Set(st.visited);
 
@@ -594,10 +727,10 @@
         });
         el.rtTableBody.innerHTML = tbl;
       } else if (mode === "rip") {
-        const nodes = data.nodes;
-        const nodeById = Object.fromEntries(nodes.map(n => [n.id, n]));
-        el.rtCanvasTitle.textContent = data.poisoned ? "RIP DISTANCE-VECTOR · POISONED REVERSE" : "RIP DISTANCE-VECTOR · STANDARD (NO POISONING)";
-        el.rtCanvasSub.textContent = st.loopWarn ? "⚠ COUNT-TO-INFINITY LOOP!" : "Target Destination: Router x";
+        const nodes = dispNodes;
+        const nodeById = dispById;
+        el.rtCanvasTitle.textContent = mobile ? (data.poisoned ? "RIP · POISONED REV" : "RIP · STANDARD") : (data.poisoned ? "RIP DISTANCE-VECTOR · POISONED REVERSE" : "RIP DISTANCE-VECTOR · STANDARD (NO POISONING)");
+        el.rtCanvasSub.textContent = st.loopWarn ? "⚠ LOOP!" : "Dest: Router x";
 
         el.rtEdges.innerHTML = st.edges.map(e => {
           const a = nodeById[e.u], b = nodeById[e.v];
@@ -626,11 +759,11 @@
         }).join("");
 
         el.rtExtra.innerHTML = st.loopWarn
-          ? `<rect x="28" y="232" width="380" height="24" rx="6" fill="rgba(244,63,94,0.18)" stroke="#f43f5e" stroke-width="1.2" />
-             <text x="218" y="248" text-anchor="middle" fill="#fda4af" font-size="10" font-weight="800" font-family="monospace">⚠ ROUTING LOOP: y → z → y (COUNTING TO INFINITY!)</text>`
+          ? `<rect x="${mobile ? 18 : 28}" y="${mobile ? 309 : 232}" width="${mobile ? 354 : 380}" height="24" rx="6" fill="rgba(244,63,94,0.18)" stroke="#f43f5e" stroke-width="1.2" />
+             <text x="${mobile ? 195 : 218}" y="${mobile ? 324.5 : 248}" text-anchor="middle" fill="#fda4af" font-size="9.6" font-weight="800" font-family="monospace">⚠ ROUTING LOOP: y → z → y (COUNTING TO INFINITY!)</text>`
           : data.poisoned
-          ? `<rect x="28" y="232" width="360" height="24" rx="6" fill="rgba(192,132,252,0.16)" stroke="#c084fc" stroke-width="1.2" />
-             <text x="208" y="248" text-anchor="middle" fill="#e9d5ff" font-size="10" font-weight="800" font-family="monospace">✓ POISONED REVERSE: ADVERTISE ∞ BACK TO NEXT HOP</text>`
+          ? `<rect x="${mobile ? 18 : 28}" y="${mobile ? 309 : 232}" width="${mobile ? 354 : 360}" height="24" rx="6" fill="rgba(192,132,252,0.16)" stroke="#c084fc" stroke-width="1.2" />
+             <text x="${mobile ? 195 : 208}" y="${mobile ? 324.5 : 248}" text-anchor="middle" fill="#e9d5ff" font-size="9.6" font-weight="800" font-family="monospace">✓ POISONED REVERSE: ADVERTISE ∞ BACK TO NEXT HOP</text>`
           : "";
 
         // Right Panel: Distance Vector Table for all 3 routers
@@ -668,8 +801,8 @@
         el.rtTableBody.innerHTML = tbl;
       } else {
         // BGP Path-Vector across 5 Autonomous Systems
-        const nodes = data.nodes;
-        const nodeById = Object.fromEntries(nodes.map(n => [n.id, n]));
+        const nodes = dispNodes;
+        const nodeById = dispById;
         const isFinal = state.hopIndex === proto.hops.length - 1;
         const winEdges = new Set(
           data.winner === "AS2"
@@ -705,8 +838,8 @@
         }).join("");
 
         el.rtExtra.innerHTML = `
-          <rect x="524" y="230" width="192" height="22" rx="6" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1" />
-          <text x="620" y="245" text-anchor="middle" fill="#a7f3d0" font-size="9.5" font-weight="700" font-family="monospace">NLRI: ${data.prefix}</text>
+          <rect x="${mobile ? 99 : 524}" y="${mobile ? 310 : 230}" width="192" height="22" rx="6" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1" />
+          <text x="${mobile ? 195 : 620}" y="${mobile ? 324.5 : 245}" text-anchor="middle" fill="#a7f3d0" font-size="9.5" font-weight="700" font-family="monospace">NLRI: ${data.prefix}</text>
         `;
 
         // Right Panel: AS1 BGP RIB Table
@@ -1164,6 +1297,7 @@
       const prefix = (proto.topology === "l3-routing" || proto.topology === "l2-lan") ? "rt" : proto.topology === "tcp-cc" ? "cc" : proto.topology === "4node" ? "t4" : proto.topology === "dns" ? "td" : "tc";
       const nodeCount = (proto.topology === "l3-routing" || proto.topology === "l2-lan") ? 0 : proto.topology === "tcp-cc" ? 2 : proto.topology === "4node" ? 4 : proto.topology === "dns" ? 5 : 6;
       const unitLbl = proto.topology === "tcp-cc" ? "RTT" : (proto.topology === "dns" || proto.topology === "l3-routing" || proto.topology === "l2-lan") ? "Step" : "Hop";
+      applyResponsiveSvgLayout(proto);
       if (proto.topology === "l3-routing") renderL3RoutingStage();
       else if (proto.topology === "l2-lan") renderL2LanStage();
 
@@ -1189,17 +1323,72 @@
         ring.setAttribute("filter", isActive ? "url(#glow-active)" : "");
       }
 
-      // 3. Move traveling packet pill (stops mid-link if dropped, or fails checksum at server if corrupted)
+      // 3. Move traveling packet pill (collision-free placement so it NEVER hides any node!)
       const totalLen = activePath.getTotalLength();
       const dropAt = hop.dropAt || 0.55;
-      const travelP = hop.dropped ? Math.min(state.progress, dropAt) : hop.corrupted ? Math.min(state.progress, 0.9) : state.progress;
+      const rawTravelP = hop.dropped ? Math.min(state.progress, dropAt) : hop.corrupted ? Math.min(state.progress, 0.9) : state.progress;
+      let travelP = rawTravelP;
+      if (isDynamicRoute && totalLen > 1) {
+        const minT = Math.min(0.46, 68 / totalLen);
+        const maxT = Math.max(0.54, 1 - 68 / totalLen);
+        travelP = hop.dropped
+          ? Math.min(minT * 0.5 + state.progress * Math.max(0.05, dropAt - minT * 0.5), dropAt)
+          : minT + rawTravelP * (maxT - minT);
+      }
       const pt = activePath.getPointAtLength(totalLen * travelP);
       el.packetSprite.setAttribute("transform", `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})`);
       el.packetPillBg.setAttribute("fill", hop.phaseColor);
       el.packetPillText.textContent = hop.pillText;
       const pillW = Math.max(76, hop.pillText.length * 6.9 + 20);
+      const pillH = 26;
       el.packetPillBg.setAttribute("x", (-pillW / 2).toFixed(1));
       el.packetPillBg.setAttribute("width", pillW.toFixed(1));
+      el.packetPillBg.setAttribute("y", (-pillH / 2).toFixed(1));
+      el.packetPillBg.setAttribute("height", pillH);
+
+      if (isDynamicRoute) {
+        const mobile = isMobileStage();
+        const bounds = mobile
+          ? { minX: 14, maxX: 376, minY: 36, maxY: 304 }
+          : { minX: 20, maxX: 724, minY: 38, maxY: 236 };
+        const boxes = state.activeStageNodes || [];
+        const candidates = [
+          [0, -24], [0, 24], [0, 0],
+          [38, -24], [-38, -24], [38, 24], [-38, 24],
+          [0, -40], [0, 40]
+        ];
+        let best = { dx: 0, dy: -24, score: Infinity };
+        for (const [cdx, cdy] of candidates) {
+          const cx = Math.max(bounds.minX + pillW / 2, Math.min(bounds.maxX - pillW / 2, pt.x + cdx));
+          const cy = Math.max(bounds.minY + pillH / 2, Math.min(bounds.maxY - pillH / 2, pt.y + cdy));
+          const x1 = cx - pillW / 2, x2 = cx + pillW / 2;
+          const y1 = cy - pillH / 2, y2 = cy + pillH / 2;
+          let overlap = 0;
+          for (const b of boxes) {
+            const ox = Math.max(0, Math.min(x2, b.x + b.hw + 3) - Math.max(x1, b.x - b.hw - 3));
+            const oy = Math.max(0, Math.min(y2, b.y + b.hh + 3) - Math.max(y1, b.y - b.hh - 3));
+            overlap += ox * oy;
+          }
+          const score = overlap * 100 + Math.hypot(cx - pt.x, cy - pt.y) * 0.2;
+          if (score < best.score) best = { dx: cx - pt.x, dy: cy - pt.y, score };
+          if (overlap === 0) break;
+        }
+        el.packetAnchorDot.setAttribute("fill", hop.phaseColor);
+        el.packetAnchorDot.style.display = "block";
+        const showStem = Math.hypot(best.dx, best.dy) > 15;
+        el.packetStem.style.display = showStem ? "block" : "none";
+        if (showStem) {
+          el.packetStem.setAttribute("x1", "0");
+          el.packetStem.setAttribute("y1", "0");
+          el.packetStem.setAttribute("x2", best.dx.toFixed(1));
+          el.packetStem.setAttribute("y2", best.dy.toFixed(1));
+        }
+        el.packetPillGroup.setAttribute("transform", `translate(${best.dx.toFixed(1)}, ${best.dy.toFixed(1)})`);
+      } else {
+        el.packetAnchorDot.style.display = "none";
+        el.packetStem.style.display = "none";
+        el.packetPillGroup.setAttribute("transform", "");
+      }
 
       if (hop.dropped && state.progress >= Math.max(0.18, dropAt - 0.03)) {
         const dropPt = activePath.getPointAtLength(totalLen * dropAt);
@@ -1223,7 +1412,7 @@
       // 4. Update Device Badges
       updateDeviceBadges();
 
-      // 5. Update Narrative Banner
+      // 5. Update Narrative Banner & Predict-Before-Reveal Checkpoint
       el.narrativePill.textContent = `${unitLbl.toUpperCase()} ${hop.id} / ${hops.length}`;
       el.narrativePill.style.background = `${hop.phaseColor}22`;
       el.narrativePill.style.color = hop.phaseColor;
@@ -1231,6 +1420,7 @@
       el.narrativeTitle.textContent = hop.title;
       el.narrativeDesc.textContent = hop.desc;
       document.getElementById("narrative").style.setProperty("--ph", hop.phaseColor);
+      renderPredictBox(proto.id, hop.id);
 
       // 6. Update Timeline & Controls
       const globalProgress = (state.hopIndex + state.progress) / hops.length;
@@ -2044,13 +2234,13 @@
 
     const SCENARIO_GUIDES = {
       "url-journey": {
-        what: "Traces the classic systems-interview journey of typing https://example.com/ across all 5 OSI/TCP-IP stages: L2 ARP → L7 DNS → L3 NAT + L4 TCP → TLS 1.3 → HTTPS 200 OK.",
+        what: "Cold-cache baseline (HTTP/2 over TCP + TLS 1.3) for typing https://example.com/: L2 ARP → L7 DNS → L3 NAT + L4 TCP → TLS 1.3 → HTTPS 200 OK. (Warm caches often skip ARP/DNS, and HTTP/3 replaces TCP with QUIC.)",
         steps: [
-          "Press <strong>▶ Play</strong> (or <code>→</code>) and watch the right-hand <strong>5-Stage Checklist</strong> tick off each layer across all 12 steps.",
+          "Press <strong>▶ Play</strong> (or <code>→</code>) and watch the <strong>5-Stage Checklist</strong> tick off each layer across all 12 steps.",
           "Click <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"5\">↗ Step 6 (NAT + SYN)</button> (inside Stage 3) and inspect IPv4 <code>Source IP</code> &amp; <code>TCP Checksum</code> — notice how Source NAT forces checksum recalculation.",
           "Click <strong>⬇ .pcap</strong> (or press <code>E</code>) to download the full 12-frame capture and inspect every layer in Wireshark."
         ],
-        takeaway: "Key insight: A single page load coordinates L2 (ARP), L3 (NAT/IPv4), L4 (TCP), Security (TLS 1.3), and L7 (DNS + HTTP) in strict sequence."
+        takeaway: "Key insight: On a cold cache over TCP, ARP → DNS → NAT/TCP → TLS 1.3 → HTTP/2 run in order — while warm caches skip ARP/DNS and HTTP/3 swaps TCP for QUIC (UDP)."
       },
       "l2-arp": {
         what: "Demonstrates RFC 826 ARP (EtherType 0x0806) bridging L3 IP addresses to L2 Ethernet MAC addresses on a local LAN.",
@@ -2251,6 +2441,154 @@
         takeaway: "Key insight: Transparent proxies hide caching from the client, whereas explicit proxies make the client proxy-aware."
       }
     };
+
+    const PREDICT_QUESTIONS = {
+      "url-journey:1": {
+        q: "Why does the Browser broadcast ARP to FF:FF:FF:FF:FF:FF instead of sending directly to example.com?",
+        options: [
+          "Ethernet frames cannot carry IPv4 packets without DNS",
+          "ARP resolves only the local Gateway's MAC on the same LAN",
+          "example.com doesn't have an IP address yet"
+        ],
+        answer: 1,
+        explain: "L2 Ethernet frames can only deliver to a MAC address on the local LAN, so the Browser must first learn its Default Gateway's MAC via ARP."
+      },
+      "url-journey:5": {
+        q: "At the next step (Step 6 · Gateway NAT), which addresses will change in the packet header?",
+        options: [
+          "Destination IP (example.com) + Destination Port (443)",
+          "Only Ethernet MAC addresses (IPv4 stays untouched)",
+          "Source IP (private → public) + L2 Src/Dst MACs"
+        ],
+        answer: 2,
+        explain: "Source NAT rewrites Source IP (192.168.1.42 → 203.0.113.5), swaps L2 MACs for the WAN link, decrements TTL, and recalculates both IPv4 & TCP checksums!"
+      },
+      "l2-arp:1": {
+        q: "Who replies to this broadcast ARP Request, and how is the reply addressed?",
+        options: [
+          "Only Gateway (192.168.1.1), using a Unicast reply to Host A's MAC",
+          "Every host on the LAN broadcasts its MAC back",
+          "The L2 Switch intercepts it and replies with its own MAC"
+        ],
+        answer: 0,
+        explain: "All hosts hear the broadcast, Host B ignores it, and only the matching IP (Gateway) sends back a direct Unicast ARP Reply (Opcode=2)."
+      },
+      "l2-switch-learning:1": {
+        q: "With an empty MAC table, what two actions does the Switch take when Host A's frame arrives on Port 1?",
+        options: [
+          "Drop the frame until Host B sends an ARP request",
+          "Learn (Host A → Port 1) and Flood out Ports 2 & 3",
+          "Learn Host B's MAC and send unicast only to Port 2"
+        ],
+        answer: 1,
+        explain: "Switches always LEARN from Source MAC (Host A → Port 1) and FLOOD unknown Destination MACs out all other ports!"
+      },
+      "l3-ospf-ls:1": {
+        q: "Before running Dijkstra SPF locally, how does Router u learn the weights of remote links?",
+        options: [
+          "Neighbors only share their distance vectors (like RIP)",
+          "BGP sends the internal link costs over TCP port 179",
+          "Every router floods Link-State Advertisements (LSAs) across the AS"
+        ],
+        answer: 2,
+        explain: "OSPF routers flood LSAs so every router holds an identical Link-State Database (full topology map) before running Dijkstra locally."
+      },
+      "l3-rip-dv:1": {
+        q: "Link (x,y) is about to jump from cost 4 to 60. Without Poisoned Reverse, what will Router y do next?",
+        options: [
+          "Immediately switch to its direct cost 60 link to x",
+          "Pick z's stale route (cost 1+5=6), creating a y ↔ z loop!",
+          "Drop all packets until z's timer expires"
+        ],
+        answer: 1,
+        explain: "Router y doesn't realize z's advertised cost 5 actually went through y itself — triggering the classic Count-to-Infinity routing loop!"
+      },
+      "l3-bgp-path:5": {
+        q: "AS1 now has a 3-hop path via AS2 and a 2-hop path via AS3. Which attribute does BGP evaluate FIRST?",
+        options: [
+          "Shortest AS-PATH length always wins unconditionally",
+          "Lowest IPv4 address of the next-hop router",
+          "Highest LOCAL-PREF (local policy) before AS-PATH length"
+        ],
+        answer: 2,
+        explain: "RFC 4271 checks LOCAL-PREF #1! Policy beats hop count — toggle 'High LocalPref=200' above to see AS2 (3 hops) beat AS3 (2 hops)."
+      },
+      "l3-ipv4-frag:1": {
+        q: "When Router R1 splits this datagram across a smaller MTU, what MUST be true about every non-final fragment's data length?",
+        options: [
+          "It must be a multiple of 8 bytes (and set MF = 1)",
+          "It can be any byte count up to MTU − 20",
+          "It must include a fresh copy of the TCP/UDP header"
+        ],
+        answer: 0,
+        explain: "RFC 791 measures Fragment Offset in 8-byte units (13 bits), so every non-final fragment carries floor((MTU−20)/8)×8 payload bytes with MF=1."
+      },
+      "l3-traceroute:3": {
+        q: "If Hop 2 has a firewall dropping ICMP replies (* * *), what happens to the TTL=3 probe aimed past Hop 2?",
+        options: [
+          "Traceroute stops immediately because Hop 2 dropped all traffic",
+          "Hop 2 still forwards it normally — Hop 3 & Target still reply!",
+          "The TTL=3 probe bounces back from Hop 1 instead"
+        ],
+        answer: 1,
+        explain: "A '* * *' firewall only blocks outbound ICMP error generation; normal transit packets with TTL > 1 are decremented and forwarded cleanly!"
+      },
+      "tcp-congestion:8": {
+        q: "On 3 Duplicate ACKs, how does TCP Reno's new cwnd differ from TCP Tahoe?",
+        options: [
+          "Both Reno and Tahoe reset cwnd all the way to 1 MSS",
+          "Reno keeps growing cwnd linearly without changing ssthresh",
+          "Reno halves cwnd (Fast Recovery); Tahoe resets cwnd to 1 MSS"
+        ],
+        answer: 2,
+        explain: "3 Dup ACKs signal mild loss (packets are still getting through), so Reno cuts cwnd in half instead of collapsing to 1 MSS like Tahoe."
+      },
+      "udp-corrupt:5": {
+        q: "Line noise is about to flip 1 bit on the next hop. What will the UDP receiver do when the RFC 1071 checksum fails?",
+        options: [
+          "Send a TCP-style NACK asking the client to resend",
+          "Silently discard the datagram (no ACK, no retransmit request)",
+          "Repair the flipped bit automatically using the checksum"
+        ],
+        answer: 1,
+        explain: "The 16-bit RFC 1071 checksum detects errors but cannot correct them — and stateless UDP simply discards corrupted datagrams silently."
+      }
+    };
+
+    let lastPredictKey = null;
+    function renderPredictBox(protocolId, hopId) {
+      const key = `${protocolId}:${hopId}`;
+      const q = PREDICT_QUESTIONS[key];
+      if (!q || !el.predictBox) {
+        if (el.predictBox) el.predictBox.hidden = true;
+        lastPredictKey = null;
+        return;
+      }
+      const chosen = state.predictAnswers[key];
+      const renderKey = `${key}|${chosen === undefined ? "none" : chosen}`;
+      if (renderKey === lastPredictKey) return;
+      lastPredictKey = renderKey;
+
+      el.predictBox.hidden = false;
+      el.predictQuestion.textContent = q.q;
+      el.predictOptions.innerHTML = q.options.map((opt, idx) => {
+        let cls = "predict-opt";
+        if (chosen !== undefined) {
+          if (idx === q.answer) cls += " correct";
+          else if (idx === chosen) cls += " wrong";
+        }
+        return `<button type="button" class="${cls}" data-predict-key="${key}" data-predict-idx="${idx}">${opt}</button>`;
+      }).join("");
+
+      if (chosen !== undefined) {
+        const ok = chosen === q.answer;
+        el.predictFeedback.hidden = false;
+        el.predictFeedback.className = `predict-feedback ${ok ? "ok" : "no"}`;
+        el.predictFeedback.textContent = `${ok ? "✓ Spot on! " : "✕ Not quite — "}${q.explain}`;
+      } else {
+        el.predictFeedback.hidden = true;
+      }
+    }
 
     function renderLabGuide(protocolId) {
       const g = SCENARIO_GUIDES[protocolId];
@@ -2572,11 +2910,25 @@
 
       document.getElementById("btn-fullscreen").addEventListener("click", toggleFullscreen);
 
-      let guideOpen = true;
-      try { guideOpen = localStorage.getItem("pe-guide-open") !== "0"; } catch (_) {}
+      // Default Lab Guide to collapsed so first-time visitors see the live animation immediately above the fold
+      let guideOpen = false;
+      try { guideOpen = localStorage.getItem("pe-guide-open") === "1"; } catch (_) {}
       setLabGuideOpen(guideOpen, false);
       el.btnLabGuide.addEventListener("click", toggleLabGuide);
       el.btnGuideClose.addEventListener("click", () => setLabGuideOpen(false, true));
+      el.predictOptions.addEventListener("click", e => {
+        const btn = e.target.closest("[data-predict-idx]");
+        if (!btn) return;
+        const key = btn.dataset.predictKey;
+        state.predictAnswers[key] = parseInt(btn.dataset.predictIdx, 10);
+        const hop = getHops()[state.hopIndex];
+        renderPredictBox(state.protocolId, hop.id);
+      });
+      if (mobileMQ && mobileMQ.addEventListener) {
+        mobileMQ.addEventListener("change", () => renderSimulationViews());
+      } else if (mobileMQ && mobileMQ.addListener) {
+        mobileMQ.addListener(() => renderSimulationViews());
+      }
       el.guideStepsList.addEventListener("click", e => {
         const jumpBtn = e.target.closest("[data-jump-hop]");
         if (!jumpBtn) return;
@@ -2609,9 +2961,7 @@
         else if (e.key === "e" || e.key === "E") { e.preventDefault(); if (ux.exportPcap) ux.exportPcap(); }
       });
 
-      let onboarded = false;
-      try { onboarded = localStorage.getItem("pe-onboarded") === "1"; } catch (_) {}
-      if (!onboarded) openHelp();
+      // Do not block first-time visitors with a popup modal — they can open Guide & shortcuts (?) anytime.
     }
 
     window.onload = () => {

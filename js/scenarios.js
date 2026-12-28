@@ -57,8 +57,8 @@
             senderMac: MACS.CLIENT, senderIp: IPS.CLIENT, targetMac: MACS.ZERO, targetIp: IPS.GATEWAY,
             badgeText: "L2 ARP REQ", pillText: "1. ARP Broadcast",
             info: "Who has 192.168.1.1? Tell 192.168.1.42 (EtherType 0x0806)",
-            title: "Stage 1 (L2 ARP) · Step 1: Resolve Default Gateway MAC Address",
-            desc: "Before any packet can leave the LAN, your OS checks its ARP table for Gateway 192.168.1.1 and broadcasts an RFC 826 ARP Request (FF:FF:FF:FF:FF:FF, EtherType 0x0806)."
+            title: "Stage 1 (L2 ARP) · Step 1: Resolve Default Gateway MAC Address (Cold Cache)",
+            desc: "Assuming a cold cache (HTTP/2 over TCP + TLS 1.3), your OS first checks its ARP table for Gateway 192.168.1.1 and broadcasts an RFC 826 ARP Request (FF:FF:FF:FF:FF:FF, EtherType 0x0806). Real page loads often skip ARP/DNS when cached, and HTTP/3 replaces TCP with QUIC."
           })
         },
         {
@@ -242,7 +242,7 @@
           { label: "Internet", x: 408, color: "#818cf8" },
           { label: "example.com", x: 524, color: "#34d399" }
         ],
-        subtitle: "Full Stack End-to-End · 12 Steps · ARP (0x0806) → DNS → NAT → TCP → TLS 1.3 → HTTPS 200 OK",
+        subtitle: "Cold-Cache Baseline (HTTP/2 over TCP) · 12 Steps · ARP → DNS → NAT/TCP → TLS 1.3 → HTTPS",
         topoTitle: "What Happens When You Type https://example.com/? — Complete L2 → L7 Journey",
         dimmedNodes: [],
         phases: [
