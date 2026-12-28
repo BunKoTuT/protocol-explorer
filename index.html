@@ -13,14 +13,14 @@
   <meta name="twitter:title" content="Protocol Explorer · Interactive Networking Visualizer &amp; Labs" />
   <meta name="twitter:description" content="See every packet, hop &amp; byte across L2→L7 with live Bit-Flip Checksums, optional Three.js 3D view, and Wireshark .pcap export. No build step." />
   <meta name="twitter:image" content="https://bunkotut.github.io/protocol-explorer/docs/hero-url-journey.png" />
-  <meta name="theme-color" content="#060912" />
+  <meta name="theme-color" content="#0b0e14" />
   <title>Protocol Explorer · Interactive Networking Visualizer</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=26" />
-  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png?v=26" />
-  <link rel="icon" type="image/svg+xml" href="./docs/logo.svg?v=26" />
-  <link rel="shortcut icon" href="./favicon.ico?v=26" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=26" />
-  <link rel="stylesheet" href="./styles.css?v=26" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=27" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png?v=27" />
+  <link rel="icon" type="image/svg+xml" href="./docs/logo.svg?v=27" />
+  <link rel="shortcut icon" href="./favicon.ico?v=27" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=27" />
+  <link rel="stylesheet" href="./styles.css?v=27" />
 </head>
 <body>
   <div class="layout">
@@ -28,12 +28,12 @@
     <aside class="sidebar" aria-label="Scenarios">
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
-            <path d="M16 4.5 L26 10.25 L16 16 L6 10.25 Z" fill="#ffffff" fill-opacity="0.2"/>
-            <path d="M16 4.5 L26 10.25 V21.75 L16 27.5 L6 21.75 V10.25 Z" stroke="#ffffff" stroke-width="1.9" stroke-linejoin="round"/>
-            <path d="M9.5 16 H12.6 L14.6 11.4 L17.4 20.6 L19.4 16 H22.5" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="9.5" cy="16" r="1.5" fill="#e0f2fe"/>
-            <circle cx="22.5" cy="16" r="1.5" fill="#ffffff"/>
+          <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+            <path d="M16 4.5 L26 10.25 L16 16 L6 10.25 Z" fill="#58a6ff" fill-opacity="0.18"/>
+            <path d="M16 4.5 L26 10.25 V21.75 L16 27.5 L6 21.75 V10.25 Z" stroke="#e6edf3" stroke-width="1.9" stroke-linejoin="round"/>
+            <path d="M9.5 16 H12.6 L14.6 11.4 L17.4 20.6 L19.4 16 H22.5" stroke="#58a6ff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="9.5" cy="16" r="1.5" fill="#58a6ff"/>
+            <circle cx="22.5" cy="16" r="1.5" fill="#e6edf3"/>
           </svg>
         </div>
         <div>
@@ -148,7 +148,8 @@
               <button id="btn-view-2d" class="view-mode-btn" type="button" data-view="2d" title="Classic 2D Vector Diagram (V)">2D</button>
             </div>
             <button id="btn-lab-guide" class="guide-toggle-btn" type="button" aria-expanded="false" title="Toggle Lab Guide (G)">
-              <span>💡 Lab Guide</span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <span>Lab Guide</span>
             </button>
             <span id="topology-hop-badge" class="panel-badge">—</span>
             <button id="btn-fullscreen" class="icon-btn sm" type="button" title="Fullscreen stage (F)" aria-label="Fullscreen">
@@ -333,9 +334,13 @@
               <button id="cam-zoom-in" class="cam-btn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
               <button id="cam-rot-left" class="cam-btn" type="button" title="Rotate left" aria-label="Rotate left">↺</button>
               <button id="cam-rot-right" class="cam-btn" type="button" title="Rotate right" aria-label="Rotate right">↻</button>
-              <button id="cam-reset" class="cam-btn" type="button" title="Reset camera" aria-label="Reset camera">🧭</button>
+              <button id="cam-reset" class="cam-btn" type="button" title="Reset camera" aria-label="Reset camera">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+              </button>
               <span class="cam-sep" aria-hidden="true"></span>
-              <button id="cam-labels" class="cam-btn active" type="button" title="Toggle device labels" aria-label="Toggle labels">🏷</button>
+              <button id="cam-labels" class="cam-btn active" type="button" title="Toggle device labels" aria-label="Toggle labels">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.2" fill="currentColor"/></svg>
+              </button>
             </div>
             <div id="stage-3d-status" class="stage-3d-status" hidden>Loading 3D Engine…</div>
             <div id="stage-3d-link-hud" class="stage-3d-link-hud" hidden></div>
@@ -742,7 +747,7 @@
             <p id="narrative-desc"></p>
             <div id="predict-box" class="predict-box" hidden>
               <div class="predict-head">
-                <span class="predict-kicker">🧠 Predict Before Reveal</span>
+                <span class="predict-kicker">Quick Check</span>
                 <span id="predict-question" class="predict-q"></span>
               </div>
               <div id="predict-options" class="predict-opts"></div>
@@ -825,7 +830,10 @@
             <div class="card-title">Packet Inspector</div>
             <div class="head-actions">
               <span id="checksum-live-badge" class="panel-badge badge-ok" hidden>✓ Checksum Valid</span>
-              <button id="btn-bitflip" class="lab-toggle-btn" type="button" title="Click any byte in the hex dump to flip a bit and test RFC 1071 checksum verification">⚡ Bit-Flip Lab</button>
+              <button id="btn-bitflip" class="lab-toggle-btn" type="button" title="Click any byte in the hex dump to flip a bit and test RFC 1071 checksum verification">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <span>Bit-Flip</span>
+              </button>
               <button id="btn-bitflip-reset" class="icon-btn sm" type="button" title="Restore original bytes" aria-label="Restore original bytes" hidden>↺</button>
               <button id="btn-copy-hex" class="copy-hex-btn" type="button" title="Copy current frame hex bytes to clipboard">Copy Hex</button>
               <span id="inspector-frame-badge" class="panel-badge">Frame #1</span>
@@ -860,9 +868,9 @@
       <p class="modal-sub">Explore 23 interactive scenarios &amp; labs across the OSI stack — with byte-accurate Ethernet, ARP, IPv4, ICMP, TCP, UDP, DNS &amp; HTTP frames, plus simulated TLS 1.3 &amp; routing control-plane payloads.</p>
 
       <ol class="howto">
-        <li><b>Pick a scenario &amp; read 💡 Lab Guide</b><span>Use the sidebar (or press <kbd>/</kbd> to search). Every scenario includes a built-in <b>💡 Lab Guide</b> explaining what it teaches and exact experiments to try.</span></li>
+        <li><b>Pick a scenario &amp; open Lab Guide</b><span>Use the sidebar (or press <kbd>/</kbd> to search). Every scenario includes a contextual <b>Lab Guide</b> explaining what it teaches and experiments to try.</span></li>
         <li><b>Tweak live lab parameters</b><span>Adjust MTU &amp; datagram size (IPv4 Frag), inject a Hop-2 firewall (Traceroute), trigger RIP routing loops, toggle OSPF failures, or tune TCP Tahoe/Reno <code>ssthresh</code> &amp; loss rounds.</span></li>
-        <li><b>Inspect bytes, flip bits &amp; export .pcap</b><span>Click any header field or hex byte to cross-highlight, arm <b>⚡ Bit-Flip Lab</b> to watch RFC 1071 checksums break live, or press <b>⬇ .pcap</b> (<kbd>E</kbd>) to open the capture in Wireshark.</span></li>
+        <li><b>Inspect bytes, flip bits &amp; export .pcap</b><span>Click any header field or hex byte to cross-highlight, arm <b>Bit-Flip</b> to watch RFC 1071 checksums break live, or press <b>.pcap</b> (<kbd>E</kbd>) to open the capture in Wireshark.</span></li>
       </ol>
 
       <div class="shortcuts">
@@ -882,11 +890,11 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./js/wire.js?v=26"></script>
-  <script src="./js/pcap.js?v=26"></script>
-  <script src="./js/routing.js?v=26"></script>
-  <script src="./js/scenarios.js?v=26"></script>
-  <script src="./js/stage3d.js?v=26"></script>
-  <script src="./app.js?v=26"></script>
+  <script src="./js/wire.js?v=27"></script>
+  <script src="./js/pcap.js?v=27"></script>
+  <script src="./js/routing.js?v=27"></script>
+  <script src="./js/scenarios.js?v=27"></script>
+  <script src="./js/stage3d.js?v=27"></script>
+  <script src="./app.js?v=27"></script>
 </body>
 </html>

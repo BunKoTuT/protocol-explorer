@@ -2069,7 +2069,7 @@
           el.explainerText.innerHTML = "<strong>Armed!</strong> Click any hex byte (bytes 14+) to flip a bit in transit and watch RFC 1071 checksum verification react live.";
         } else {
           el.explainerTag.textContent = "INSPECTOR";
-          el.explainerText.innerHTML = "Hover or click any field in the decode tree or any byte in the hex dump to see its exact wire mapping — or enable <strong>⚡ Bit-Flip Lab</strong> to test checksums.";
+          el.explainerText.innerHTML = "Hover or click any field in the decode tree or any byte in the hex dump to see its exact wire mapping — or enable <strong>Bit-Flip</strong> to test checksums.";
         }
         return;
       }
@@ -2612,7 +2612,7 @@
         steps: [
           "Step through <strong>TTL=1 → TTL=4</strong> and watch routers return <strong>ICMP Type 11 Code 0 (Time Exceeded)</strong> while the final target returns <strong>Type 3 Code 3 (Port Unreachable)</strong>.",
           "Toggle <strong>Silent Firewall at Hop 2 (* * *)</strong> in the lab bar — notice Hop 2 times out in the terminal table, yet Hop 3 and Target still succeed!",
-          "Select any ICMP reply, enable <strong>⚡ Bit-Flip Lab</strong>, and click a byte in the ICMP layer to test live RFC 1071 ICMP checksum verification."
+          "Select any ICMP reply, enable <strong>Bit-Flip</strong>, and click a byte in the ICMP layer to test live RFC 1071 ICMP checksum verification."
         ],
         takeaway: "Key insight: A '* * *' hop usually means a router blocks ICMP replies, NOT that traffic is dropped — packets still transit normally."
       },
@@ -2630,7 +2630,7 @@
         steps: [
           "Compare <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"0\">↗ Hop 1 (LAN)</button> vs <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"1\">↗ Hop 2 (NAT WAN)</button> in the Packet Inspector to see NAT rewrite <code>Src IP</code>, decrement <code>TTL</code>, and update both checksums.",
           "Watch the Client &amp; Server state badges transition: <code>CLOSED → SYN_SENT → ESTABLISHED</code> and <code>LISTEN → SYN_RCVD → ESTABLISHED</code>.",
-          "Turn on <strong>⚡ Bit-Flip Lab</strong> and click any byte ≥ 14 to see IPv4 or TCP checksum validation fail immediately."
+          "Turn on <strong>Bit-Flip</strong> and click any byte ≥ 14 to see IPv4 or TCP checksum validation fail immediately."
         ],
         takeaway: "Key insight: SYN and SYN-ACK each consume 1 sequence number to synchronize initial sequence numbers (ISN) in both directions."
       },
@@ -2683,7 +2683,7 @@
         what: "Interactive Bit-Flip Checksum lab showing how a 1-bit wire flip (1010₂ → 1001₂) breaks the RFC 1071 UDP checksum and causes silent discard.",
         steps: [
           "Jump to <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"5\">↗ Hop 6 (Flip 1010→1001)</button> and inspect the red <code>Corrupted</code> pills in both UDP Checksum and Binary Word #2.",
-          "Click <strong>⚡ Bit-Flip Lab</strong> in the Packet Inspector and flip any byte yourself — watch the live checksum badge switch between Valid and MISMATCH!",
+          "Click <strong>Bit-Flip</strong> in the Packet Inspector and flip any byte yourself — watch the live checksum badge switch between Valid and MISMATCH!",
           "Export <strong>⬇ .pcap</strong> with your live bit-flip active and open it in Wireshark to see Wireshark flag <code>[BAD CHECKSUM]</code>."
         ],
         takeaway: "Key insight: The RFC 1071 checksum detects corruption in transit, and UDP silently drops corrupted datagrams without asking for a retry."

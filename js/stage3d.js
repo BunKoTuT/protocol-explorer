@@ -295,8 +295,8 @@
       viewportEl.prepend(renderer.domElement);
 
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x09131d);
-      scene.fog = new THREE.FogExp2(0x09131d, 0.022);
+      scene.background = new THREE.Color(0x0d1118);
+      scene.fog = new THREE.FogExp2(0x0d1118, 0.02);
 
       camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
 
@@ -331,7 +331,7 @@
       plane.receiveShadow = true;
       floorGroup.add(plane);
 
-      const grid = new THREE.GridHelper(40, 40, 0x1e3a4c, 0x132838);
+      const grid = new THREE.GridHelper(40, 40, 0x222b3a, 0x151b26);
       grid.position.y = 0.002;
       if (Array.isArray(grid.material)) {
         grid.material.forEach(m => { m.transparent = true; m.opacity = 0.72; });
