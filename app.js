@@ -1892,6 +1892,13 @@
       const ipRecalc = onesComplementChecksum(ipHdr);
       const ipValid = ipStored === ipRecalc;
 
+      // RFC 791 IPv4 fragments (MF=1 or Fragment Offset > 0) only carry a slice of L4;
+      // L4 checksum applies to the reassembled datagram, while IPv4 header checksum is checked per fragment.
+      const fragWord = (bytes[20] << 8) | bytes[21];
+      if ((fragWord & 0x3fff) !== 0) {
+        return { bytes, anyFlipped, isIpv4Fragment: true, ipValid, ipStored, ipRecalc, l4Proto: "IPv4 Header", l4Valid: true };
+      }
+
       // Recompute L4 (UDP, ICMP, or TCP) RFC 1071 checksum using live wire bytes
       const protoNum = bytes[23];
       const l4Proto = protoNum === 17 ? "UDP" : protoNum === 1 ? "ICMP" : "TCP";
@@ -1950,7 +1957,7 @@
         return `
           <div class="layer-card ${layer.cssClass} ${isCollapsed ? "collapsed" : ""}" data-layer="${layer.id}">
             <div class="layer-header" data-toggle-layer="${layer.id}">
-              <div><span class="layer-chevron">▼</span>${layer.name}${layer.simulated ? `<span class="sim-badge">Simulated Payload</span>` : ""}</div>
+              <div><span class="layer-chevron">▼</span>${layer.name}${layer.simulated ? `<span class="sim-badge">${layer.badgeLabel || "Simulated Payload"}</span>` : ""}</div>
               <span class="layer-meta">bytes ${layer.range[0]}–${layer.range[1]}</span>
             </div>
             <div class="layer-fields">
@@ -1988,15 +1995,18 @@
         `;
       }).join("");
 
-      // 2. 16-Byte Hex + ASCII Dump
+      // 2. 16-Byte Hex + ASCII Dump (for large RFC 791 fragments > 512B, show first 256B with 1-click full expand)
+      const HEX_PREVIEW_LIMIT = 256;
+      const isTruncatedHex = live.bytes.length > 512 && !state.hexExpanded;
+      const renderLen = isTruncatedHex ? HEX_PREVIEW_LIMIT : live.bytes.length;
       let hexHtml = "";
-      for (let rowStart = 0; rowStart < live.bytes.length; rowStart += 16) {
+      for (let rowStart = 0; rowStart < renderLen; rowStart += 16) {
         const addr = toHex(rowStart, 4);
         let bytesCells = "";
         let asciiCells = "";
         for (let col = 0; col < 16; col++) {
           const idx = rowStart + col;
-          if (idx < live.bytes.length) {
+          if (idx < renderLen) {
             const b = live.bytes[idx];
             const layerId = getLayerForByte(hop, idx);
             const ch = (b >= 32 && b <= 126) ? String.fromCharCode(b) : ".";
@@ -2014,6 +2024,14 @@
             <span class="hex-addr">${addr}</span>
             <div class="hex-bytes">${bytesCells}</div>
             <div class="hex-ascii">${asciiCells}</div>
+          </div>
+        `;
+      }
+      if (isTruncatedHex) {
+        hexHtml += `
+          <div class="hex-expand-row">
+            <span>⋯ ${(live.bytes.length - renderLen).toLocaleString()} payload bytes collapsed in preview (full ${live.bytes.length.toLocaleString()}B included in .pcap &amp; Copy Hex)</span>
+            <button type="button" class="hex-expand-btn" data-hex-expand="1">Show all ${live.bytes.length.toLocaleString()} bytes</button>
           </div>
         `;
       }
@@ -2098,6 +2116,7 @@
       state.lockedRange = null;
       state.hoveredRange = null;
       state.flippedBytes = {};
+      state.hexExpanded = false;
       state.collapsedLayers = {};
       el.protocolSelect.blur();
       renderProtocolChrome();
@@ -2117,6 +2136,7 @@
       state.selectedHopIndex = hopIdx;
       state.lockedRange = null;
       state.flippedBytes = {};
+      state.hexExpanded = false;
       renderSimulationViews();
       renderInspector();
       autoScrollActiveItems();
@@ -2143,6 +2163,7 @@
       state.selectedHopIndex = state.hopIndex;
       state.lockedRange = null;
       state.flippedBytes = {};
+      state.hexExpanded = false;
       renderSimulationViews();
       renderInspector();
       autoScrollActiveItems();
@@ -2156,6 +2177,7 @@
       state.selectedHopIndex = state.hopIndex;
       state.lockedRange = null;
       state.flippedBytes = {};
+      state.hexExpanded = false;
       renderSimulationViews();
       renderInspector();
       autoScrollActiveItems();
@@ -2283,6 +2305,11 @@
     });
 
     el.hexGrid.addEventListener("click", e => {
+      if (e.target.closest("[data-hex-expand]")) {
+        state.hexExpanded = true;
+        renderInspector();
+        return;
+      }
       const cell = e.target.closest("[data-byte]");
       if (!cell) return;
       const byteIdx = parseInt(cell.dataset.byte, 10);
@@ -2520,18 +2547,18 @@
       "l2-arp": {
         what: "Demonstrates RFC 826 ARP (EtherType 0x0806) bridging L3 IP addresses to L2 Ethernet MAC addresses on a local LAN.",
         steps: [
-          "Compare <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"0\">↗ Step 1 (Broadcast)</button> with <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"3\">↗ Step 4 (Unicast Reply)</button> to see <code>FF:FF:FF:FF:FF:FF</code> vs direct MAC reply.",
-          "Check the <strong>Packet Inspector</strong> on Step 1: notice the frame is exactly 42 bytes with <code>EtherType 0x0806</code> (no IPv4 header!).",
-          "Jump to <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"4\">↗ Step 5 (IPv4 Unblocked)</button> to see the cached MAC unlock the queued IPv4 packet (<code>0x0800</code>)."
+          "Compare <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"0\">↗ Step 1 (Broadcast)</button> with <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"1\">↗ Step 2 (Unicast Reply)</button> to see <code>FF:FF:FF:FF:FF:FF</code> vs direct MAC reply.",
+          "Check the <strong>Packet Inspector</strong> on Step 1: notice the frame is exactly 42 bytes with <code>EtherType 0x0806</code> (no IPv4 header or TTL!).",
+          "Jump to <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"2\">↗ Step 3 (ICMP Echo Sent)</button> to see the cached Gateway MAC unlock the queued RFC 792 ICMP ping (<code>0x0800</code>)."
         ],
-        takeaway: "Key insight: ARP Request is broadcast to everyone on the LAN, while ARP Reply is unicast directly back to the requester."
+        takeaway: "Key insight: ARP Request is broadcast once to the LAN (Host B ignores, Gateway matches), while ARP Reply is unicast directly back to the requester."
       },
       "l2-dhcp": {
-        what: "Walks through the 4-step DHCP DORA lease process (Discover → Offer → Request → ACK) over UDP ports 68 ↔ 67.",
+        what: "Walks through the 4-step DHCP DORA lease process (Discover → Offer → Request → ACK) over byte-accurate Ethernet/IPv4/UDP (68↔67) headers with simulated readable DHCP payloads.",
         steps: [
           "Open <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"0\">↗ Step 1 (Discover)</button> and check IPv4 addresses: <code>0.0.0.0 → 255.255.255.255</code> because the client has no IP yet.",
           "Watch the right-hand <strong>Client Interface Lease Table</strong> fill in IP, Subnet Mask, Gateway, DNS, and TTL by <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"3\">↗ Step 4 (ACK)</button>.",
-          "Inspect <button type=\"button\" class=\"guide-jump\" data-jump-hop=\"2\">↗ Step 3 (Request)</button> to see why it is still broadcast: it informs any other DHCP servers that their offers were declined."
+          "Inspect the Packet Inspector: Ethernet/IPv4/UDP headers are real wire format, while the DHCP options layer is clearly marked <code>Simulated Payload</code>."
         ],
         takeaway: "Key insight: DHCP uses UDP broadcast bootstrapping (68↔67) so a brand-new host can configure its entire L3 stack automatically."
       },
@@ -2545,20 +2572,20 @@
         takeaway: "Key insight: Switches learn from the <em>Source MAC</em> and forward using the <em>Destination MAC</em>."
       },
       "l3-ospf-ls": {
-        what: "Interactive Link-State Routing lab running real Dijkstra's Shortest Path First (SPF) algorithm to build a router's forwarding table.",
+        what: "Interactive Link-State Routing lab running real Dijkstra's Shortest Path First (SPF) algorithm. Note: real OSPF runs directly over IPv4 Protocol 89 (no UDP/TCP header); wrapped in UDP here as a simulated payload.",
         steps: [
           "Change <strong>Source Router (u..z)</strong> in the control bar to recompute the entire Shortest Path Tree from a different router's perspective.",
           "Toggle <strong>(x,y) Congested (12)</strong> or <strong>Link (u,x) Down</strong> to see OSPF immediately reroute around congestion or link failure.",
           "Step through <code>N'</code> growth on the left while watching the <strong>Forwarding Table</strong> (Next Hop &amp; Cost) finalize on the right."
         ],
-        takeaway: "Key insight: Every OSPF router floods Link-State Advertisements (LSAs) to share the full map, then runs Dijkstra locally."
+        takeaway: "Key insight: Real OSPF rides directly on IP Protocol 89 — every router floods Link-State Advertisements (LSAs) to share the full map, then runs Dijkstra locally."
       },
       "l3-rip-dv": {
-        what: "Interactive Distance-Vector (Bellman-Ford) lab illustrating the famous Count-to-Infinity routing loop and how Poisoned Reverse fixes it.",
+        what: "Interactive Distance-Vector (Bellman-Ford) lab illustrating the famous Count-to-Infinity routing loop and how Poisoned Reverse fixes it. Ethernet/IPv4/UDP (520) headers are wire-accurate; RIP vectors use simulated readable payloads.",
         steps: [
           "Start in <strong>Standard RIP</strong> mode and step through when link <code>(x,y)</code> spikes from 4 → 60: watch <code>y</code> and <code>z</code> bounce stale routes back and forth!",
           "Switch to <strong>Poisoned Reverse</strong> in the lab bar above — watch <code>z</code> advertise <code>∞</code> back to <code>y</code>, breaking the loop in 3 steps.",
-          "Inspect the <strong>UDP/520</strong> payload in the Packet Inspector to see the exact advertised distance vectors."
+          "Inspect the <strong>UDP/520</strong> simulated payload in the Packet Inspector to see the exact advertised distance vectors."
         ],
         takeaway: "Key insight: Good news travels fast in Distance-Vector routing, but bad news travels slowly unless Poisoned Reverse is enabled."
       },
@@ -2572,13 +2599,13 @@
         takeaway: "Key insight: BGP is policy-driven — LocalPref outranks AS-Path length, so business agreements beat shortest hop count."
       },
       "l3-ipv4-frag": {
-        what: "Interactive RFC 791 IPv4 Fragmentation & Reassembly lab showing how a bottleneck router splits oversized datagrams along 8-byte boundaries.",
+        what: "Interactive RFC 791 IPv4 Fragmentation & Reassembly lab generating full-size, Wireshark-reassemblable fragments along 8-byte boundaries.",
         steps: [
-          "Change <strong>Original Datagram</strong> (1500–4000 B) and <strong>Bottleneck MTU</strong> (<code>1500 / 1000 / 576 B</code>) to see the fragment count recalculate live.",
-          "Click any fragment step and highlight <strong>Flags &amp; Frag Offset (bytes 20–21)</strong> in the Packet Inspector to verify the real <code>MF</code> bit and 8-byte offset hex.",
-          "Try <strong>1500 B + MTU 1500 B</strong> (no split!) vs <strong>4000 B + MTU 576 B</strong> (8 fragments, max 552B data each) and watch the Reassembly Bar complete on <code>MF=0</code>."
+          "Change <strong>Original Datagram</strong> (1500–4000 B) and <strong>Bottleneck MTU</strong> (<code>1500 / 1000 / 576 B</code>) to see full-size fragments recalculate live.",
+          "Notice that only <strong>Fragment #1 (Offset 0)</strong> carries the 8B UDP header, while continuation fragments carry raw IP payload slices with matching <code>Total Length</code>.",
+          "Press <strong>⬇ .pcap</strong> (<code>E</code>) and open in Wireshark — Wireshark reassembles the full 4000B UDP datagram and validates its RFC 1071 UDP checksum!"
         ],
-        takeaway: "Key insight: Every fragment shares the same IPv4 ID, carries payload in multiples of 8 bytes, and only the destination host reassembles them."
+        takeaway: "Key insight: Every fragment shares the same IPv4 ID, carries full 8-byte-aligned payload slices, and only the destination host reassembles them."
       },
       "l3-traceroute": {
         what: "Interactive RFC 792 ICMP Traceroute lab demonstrating how incrementing IPv4 TTL (1, 2, 3, 4) discovers every router hop along an Internet path.",
@@ -2590,11 +2617,11 @@
         takeaway: "Key insight: A '* * *' hop usually means a router blocks ICMP replies, NOT that traffic is dropped — packets still transit normally."
       },
       "tcp-congestion": {
-        what: "Interactive TCP Congestion Control lab plotting real-time cwnd vs. ssthresh curves to compare TCP Reno (Fast Recovery) against TCP Tahoe.",
+        what: "Interactive TCP Congestion Control lab plotting real-time cwnd vs. ssthresh curves (Reno vs Tahoe). Each RTT round uses 1 representative sample frame to summarize that round's cwnd burst.",
         steps: [
           "Switch between <strong>TCP Reno</strong> and <strong>TCP Tahoe</strong> (or click the quick presets) to compare how <code>cwnd</code> reacts to <strong>3 Dup ACKs</strong> vs <strong>RTO Timeout</strong>.",
           "Drag the <strong>Init ssthresh</strong> slider or move the <strong>3 Dup ACKs / RTO</strong> dropdowns — the sawtooth graph recalculates instantly.",
-          "Click any <strong>round dot</strong> directly on the SVG chart to jump straight to that RTT and inspect its TCP frame."
+          "Click any <strong>round dot</strong> on the SVG chart to jump to that RTT's <code>Representative Sample</code> frame (note: Seq jumps by <code>cwnd × MSS</code> between rounds)."
         ],
         takeaway: "Key insight: Reno halves cwnd on 3 Dup ACKs (Fast Recovery), while Tahoe drops cwnd all the way back to 1 MSS on every loss."
       },
@@ -2671,13 +2698,13 @@
         takeaway: "Key insight: Real-world Internet DNS uses iterated queries from Local DNS upward so Root & TLD servers stay stateless and fast."
       },
       "dns-recursive": {
-        what: "Contrasts Recursive DNS Resolution where every tier forwards RD=1 queries upward, concentrating heavy state & load on Root and TLD servers.",
+        what: "Textbook comparison model of pure Recursive DNS Resolution where Root & TLD servers recurse upward. Note: in the real Internet, Root & TLD servers disable recursion (RA=0) and only return iterative referrals — only Stub → Local Resolver is recursive in practice.",
         steps: [
           "Play Steps 1–4 and watch the request chain climb <code>Local → Root → TLD → Auth</code> while upper servers wait.",
-          "Check the <strong>Root &amp; TLD badges</strong> (<code>Waiting (Heavy Load!)</code>) during Steps 2–5.",
-          "Compare the Sequence Diagram against <strong>DNS Iterated Query</strong> to see the structural difference immediately."
+          "Check the <strong>Root &amp; TLD badges</strong> (<code>Waiting (Heavy Load!)</code>) during Steps 2–5 to see why real Root/TLD servers refuse recursion.",
+          "Compare the Sequence Diagram against <strong>DNS Iterated Query</strong> to see how the real Internet avoids overloading upper tiers."
         ],
-        takeaway: "Key insight: Pure recursion up to Root doesn't scale for the global Internet — that's why Root servers refuse recursive queries."
+        takeaway: "Key insight: Pure recursion up to Root is a textbook contrast model — real Root & TLD servers refuse recursive queries so they stay stateless and fast."
       },
       "cache-explicit-hit": {
         what: "Shows an Explicit Local Web Cache HIT: the browser connects directly to the LAN proxy (:8080) and gets a cached 200 OK with zero WAN traffic.",
@@ -3105,14 +3132,23 @@
         toastTimer = setTimeout(() => { el.toast.hidden = true; }, 3200);
       }
 
-      // One-Click Wireshark .pcap Export (includes any live bit-flips on the selected frame!)
+      // One-Click Wireshark .pcap Export (single capture point — zero duplicate multi-hop frames!)
       function exportCurrentScenarioPcap() {
         if (typeof buildPcapBytes !== "function") return;
         const proto = getProto();
-        const frames = proto.hops.map((hop, idx) =>
-          idx === state.selectedHopIndex ? evaluateLiveFrame(hop).bytes : hop.bytes
-        );
-        const pcapBytes = buildPcapBytes(frames);
+        const anyMutated = Object.keys(state.flippedBytes).length > 0;
+        const selected = (typeof selectPcapFrames === "function")
+          ? selectPcapFrames(proto, {
+              mutatedIndex: anyMutated ? state.selectedHopIndex : undefined,
+              mutatedBytes: anyMutated ? evaluateLiveFrame(proto.hops[state.selectedHopIndex]).bytes : undefined
+            })
+          : {
+              frames: proto.hops.map((hop, idx) =>
+                idx === state.selectedHopIndex ? evaluateLiveFrame(hop).bytes : hop.bytes
+              ),
+              capturePoint: "Capture"
+            };
+        const pcapBytes = buildPcapBytes(selected.frames);
         const blob = new Blob([pcapBytes], { type: "application/vnd.tcpdump.pcap" });
         const suffix = proto.id === "tcp-congestion" ? `-${ccConfig.algo}`
           : proto.id === "l3-ipv4-frag" ? `-mtu${fragConfig.mtu}`
@@ -3126,8 +3162,7 @@
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        const anyMutated = Object.keys(state.flippedBytes).length > 0;
-        showToast(`✓ Exported ${frames.length} packets → ${filename}${anyMutated ? " (with bit-flip!)" : " · Open in Wireshark"}`);
+        showToast(`✓ Exported ${selected.frames.length} packets (${selected.capturePoint}) → ${filename}${anyMutated ? " (with bit-flip!)" : " · Open in Wireshark"}`);
       }
 
       el.btnExportPcap.addEventListener("click", exportCurrentScenarioPcap);

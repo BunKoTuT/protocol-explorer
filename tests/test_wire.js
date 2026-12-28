@@ -26,6 +26,10 @@ function verifyIpv4Checksum(bytes) {
 }
 
 function verifyL4Checksum(bytes) {
+  // RFC 791 IPv4 fragments (MF=1 or Fragment Offset > 0) carry only a slice of L4;
+  // L4 checksum validates on the reassembled datagram, not an individual fragment.
+  const fragWord = (bytes[20] << 8) | bytes[21];
+  if ((fragWord & 0x3fff) !== 0) return true;
   const protoNum = bytes[23];
   const l4 = bytes.slice(34);
   if (protoNum === 1) {
@@ -101,15 +105,18 @@ function verifyL4Checksum(bytes) {
 // 6. Layer 2 Protocols: ARP (RFC 826 EtherType 0x0806), DHCP DORA (UDP 68<->67), Switch Self-Learning
 {
   const arp = Scenarios.buildArpProtocol();
-  assert(arp.hops.length === 5, "ARP scenario has 5 steps");
+  assert(arp.hops.length === 3, "ARP scenario has 3 clean steps (no triple broadcast)");
   const req = arp.hops[0];
-  const rep = arp.hops[3];
+  const rep = arp.hops[1];
+  const icmp = arp.hops[2];
   assert(req.bytes.length === 42, "RFC 826 ARP Ethernet frame must be 42 bytes (14 Eth + 28 ARP)");
   assert(req.bytes[12] === 0x08 && req.bytes[13] === 0x06, "ARP Request EtherType must be 0x0806");
   assert(req.bytes[0] === 0xff && req.bytes[5] === 0xff, "ARP Request Dst MAC must be FF:FF:FF:FF:FF:FF broadcast");
   assert(((req.bytes[20] << 8) | req.bytes[21]) === 1, "ARP Request opcode must be 1");
   assert(((rep.bytes[20] << 8) | rep.bytes[21]) === 2, "ARP Reply opcode must be 2");
-  assert(arp.hops[4].bytes[12] === 0x08 && arp.hops[4].bytes[13] === 0x00, "Step 5 queued IPv4 packet uses EtherType 0x0800");
+  assert(icmp.bytes[12] === 0x08 && icmp.bytes[13] === 0x00, "Step 3 queued packet uses EtherType 0x0800");
+  assert(icmp.bytes[23] === 1 && icmp.bytes[34] === 8 && icmp.bytes[35] === 0, "Step 3 queued packet is valid RFC 792 ICMP Echo Request (not UDP/53)");
+  assert(verifyIpv4Checksum(icmp.bytes) && verifyL4Checksum(icmp.bytes), "Step 3 ICMP Echo Request checksums must be valid");
 
   const dhcp = Scenarios.buildDhcpProtocol();
   assert(dhcp.hops.length === 4, "DHCP DORA has 4 steps (Discover, Offer, Request, ACK)");
@@ -132,8 +139,34 @@ function verifyL4Checksum(bytes) {
   assert(uj.hops[11].protoLabel === "HTTPS", "Step 12 delivers encrypted HTTPS 200 OK");
 }
 
-// 8. Interactive L3 Labs: IPv4 Fragmentation (RFC 791) & ICMP Traceroute (RFC 792)
+// 8. Interactive L3 Labs: IPv4 Fragmentation (RFC 791 Full-Size Reassembly) & ICMP Traceroute (RFC 792)
 {
+  function verifyIpv4Reassembly(fragScenario, expectedOrigSize, mtu) {
+    const frags = fragScenario.hops.slice(1);
+    const reassembled = [];
+    for (const h of frags) {
+      const ipLen = (h.bytes[16] << 8) | h.bytes[17];
+      assert(ipLen === h.bytes.length - 14, `Fragment #${h.id} IPv4 Total Length (${ipLen}) must equal actual wire IP length (${h.bytes.length - 14})`);
+      assert(ipLen <= mtu, `Fragment #${h.id} IPv4 Total Length (${ipLen}) must be <= MTU (${mtu})`);
+      assert(verifyIpv4Checksum(h.bytes), `Fragment #${h.id} IPv4 checksum must be valid`);
+      const fragWord = (h.bytes[20] << 8) | h.bytes[21];
+      const offBytes = (fragWord & 0x1fff) * 8;
+      assert(offBytes === reassembled.length, `Fragment #${h.id} offset (${offBytes}) must match contiguous reassembled length (${reassembled.length})`);
+      const payload = h.bytes.slice(34);
+      for (let i = 0; i < payload.length; i++) reassembled.push(payload[i]);
+    }
+    assert(reassembled.length === expectedOrigSize - 20, `Reassembled IP payload (${reassembled.length}B) must equal ${expectedOrigSize - 20}B`);
+    // Verify reassembled UDP header length & RFC 1071 checksum!
+    const udpLen = (reassembled[4] << 8) | reassembled[5];
+    assert(udpLen === expectedOrigSize - 20, `Reassembled UDP Length (${udpLen}) must equal ${expectedOrigSize - 20}`);
+    const first = frags[0].bytes;
+    const pseudo = [...first.slice(26, 34), 0x00, 17, ...Wire.u16Bytes(reassembled.length)];
+    const storedUdpChk = (reassembled[6] << 8) | reassembled[7];
+    const zeroUdp = [...reassembled];
+    zeroUdp[6] = 0; zeroUdp[7] = 0;
+    assert(storedUdpChk === Wire.onesComplementChecksum([...pseudo, ...zeroUdp]), "Reassembled UDP RFC 1071 checksum MUST be valid!");
+  }
+
   const frag1500 = Scenarios.buildIpv4FragProtocol({ origSize: 4000, mtu: 1500 });
   assert(frag1500.hops.length === 4, "4000B / MTU 1500 produces 1 orig + 3 fragments = 4 steps");
   const f1Word = (frag1500.hops[1].bytes[20] << 8) | frag1500.hops[1].bytes[21];
@@ -142,14 +175,20 @@ function verifyL4Checksum(bytes) {
   assert(f1Word === 0x2000, "Frag #1 must have MF=1, Offset=0 (0x2000)");
   assert(f2Word === 0x20b9, "Frag #2 must have MF=1, Offset=185 (0x20B9)");
   assert(f3Word === 0x0172, "Frag #3 must have MF=0, Offset=370 (0x0172)");
+  verifyIpv4Reassembly(frag1500, 4000, 1500);
+
+  const frag1000 = Scenarios.buildIpv4FragProtocol({ origSize: 2400, mtu: 1000 });
+  verifyIpv4Reassembly(frag1000, 2400, 1000);
 
   const frag576 = Scenarios.buildIpv4FragProtocol({ origSize: 4000, mtu: 576 });
   assert(frag576.l2Data.maxData === 552, "MTU 576 max 8-byte aligned data must be 552B");
   assert(frag576.hops.length === 9, "4000B / MTU 576 produces 1 orig + 8 fragments = 9 steps");
+  verifyIpv4Reassembly(frag576, 4000, 576);
 
   const fragNoSplit = Scenarios.buildIpv4FragProtocol({ origSize: 1500, mtu: 1500 });
   assert(fragNoSplit.hops.length === 2, "1500B / MTU 1500 requires no fragmentation (2 steps)");
   assert(fragNoSplit.hops.every(h => h.phase >= 0 && h.phase < fragNoSplit.phases.length), "1500B / MTU 1500 hop phase indices must stay within phases array");
+  verifyIpv4Reassembly(fragNoSplit, 1500, 1500);
 
   const ccRtoFirst = Scenarios.buildTcpCongestionProtocol({ algo: "reno", initSsthresh: 8, dupRound: 10, rtoRound: 5, totalRounds: 14 });
   for (let i = 1; i < ccRtoFirst.phases.length; i++) {
@@ -234,16 +273,22 @@ function verifyL4Checksum(bytes) {
   const thAck = ((th.hops[6].bytes[42] << 24) | (th.hops[6].bytes[43] << 16) | (th.hops[6].bytes[44] << 8) | th.hops[6].bytes[45]) >>> 0;
   assert(thAck === 1067, "Transparent Cache HIT Hop 7 200 OK Ack must be 1067 (1001 + 66B GET), got " + thAck);
 
-  // Explicit ARP TTL & TLS simulated-payload labeling assertions
+  // Explicit ARP TTL & simulated/representative payload labeling assertions
   assert(all["url-journey"].hops[0].ttl === null && all["url-journey"].hops[1].ttl === null, "ARP frames have no IPv4 TTL (ttl === null)");
   assert(all["l2-arp"].hops[0].ttl === null && all["l2-arp"].hops[1].ttl === null, "L2 ARP scenario frames have ttl === null");
   for (const idx of [8, 9, 10, 11]) {
     const l7 = all["url-journey"].hops[idx].layers.find(l => l.id === "data");
     assert(l7 && l7.simulated === true && l7.name.includes("Simulated Payload"), `url-journey Hop #${idx + 1} TLS/HTTPS layer must be labeled Simulated Payload`);
   }
-  for (const h of all["tls-handshake"].hops) {
+  for (const simId of ["tls-handshake", "l2-dhcp", "l3-ospf-ls", "l3-rip-dv", "l3-bgp-path"]) {
+    for (const h of all[simId].hops) {
+      const l7 = h.layers.find(l => l.id === "data");
+      assert(l7 && l7.simulated === true && l7.name.includes("Simulated Payload"), `${simId} Hop #${h.id} must be labeled Simulated Payload`);
+    }
+  }
+  for (const h of all["tcp-congestion"].hops) {
     const l7 = h.layers.find(l => l.id === "data");
-    assert(l7 && l7.simulated === true && l7.name.includes("Simulated Payload"), `tls-handshake Hop #${h.id} TLS layer must be labeled Simulated Payload`);
+    assert(l7 && l7.simulated === true && l7.badgeLabel === "Representative Sample", `tcp-congestion RTT #${h.id} must be labeled Representative Sample`);
   }
 }
 

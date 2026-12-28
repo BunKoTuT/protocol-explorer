@@ -946,6 +946,33 @@ kbd {
   font-size: 11px;
   line-height: 1.45;
 }
+.hex-expand-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.07);
+  color: #93c5fd;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.hex-expand-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0f2fe;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hex-expand-btn:hover { background: rgba(56, 189, 248, 0.28); }
 
 .layer-meta {
   font-family: var(--font-mono);

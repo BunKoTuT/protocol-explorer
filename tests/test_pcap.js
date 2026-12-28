@@ -8,7 +8,9 @@ if (typeof load === "function") {
   load("js/routing.js");
   load("js/scenarios.js");
 } else if (typeof require === "function") {
-  globalThis.buildPcapBytes = require("../js/pcap.js").buildPcapBytes;
+  const pcapMod = require("../js/pcap.js");
+  globalThis.buildPcapBytes = pcapMod.buildPcapBytes;
+  globalThis.selectPcapFrames = pcapMod.selectPcapFrames;
   globalThis.Wire = require("../js/wire.js");
   globalThis.RoutingEngine = require("../js/routing.js");
   globalThis.Scenarios = require("../js/scenarios.js");
@@ -54,12 +56,28 @@ function assert(cond, msg) {
   assert(bytes[off2 + 16 + 14] === 0x45, "Frame 2 IPv4 byte preserved");
 }
 
-// Test 3: End-to-end PCAP export of a real TCP Handshake scenario
+// Test 3: End-to-end single-capture-point PCAP export (no repeated multi-hop frames in Wireshark!)
 {
-  const hs = Scenarios.buildTcpHandshakeProtocol();
-  const pcap = buildPcapBytes(hs.hops.map(h => h.bytes), { startSec: 1700000000 });
-  const expectedLen = 24 + hs.hops.reduce((acc, h) => acc + 16 + h.bytes.length, 0);
-  assert(pcap.length === expectedLen, "End-to-end TCP Handshake PCAP length matches all 9 frames");
+  const all = Scenarios.createAllProtocols();
+  const hs = all["tcp-handshake"];
+  const hsSel = selectPcapFrames(hs);
+  assert(hsSel.frames.length === 3, "TCP Handshake PCAP exports 3 unique Client NIC frames (SYN, SYN-ACK, ACK)");
+  const pcap = buildPcapBytes(hsSel.frames, { startSec: 1700000000 });
+  const expectedLen = 24 + hsSel.frames.reduce((acc, f) => acc + 16 + f.length, 0);
+  assert(pcap.length === expectedLen, "End-to-end TCP Handshake PCAP length matches all 3 Client NIC frames");
+
+  assert(selectPcapFrames(all["tcp-teardown"]).frames.length === 4, "TCP Teardown PCAP exports 4 unique Client NIC frames");
+  assert(selectPcapFrames(all["tcp-retransmit"]).frames.length === 5, "TCP Retransmit PCAP exports 5 Client NIC frames (1 real retransmit, 0 multi-hop duplicates)");
+  assert(selectPcapFrames(all["tls-handshake"]).frames.length === 3, "TLS 1.3 PCAP exports 3 unique Client NIC frames");
+  assert(selectPcapFrames(all["udp-exchange"]).frames.length === 2, "UDP Exchange PCAP exports 2 unique Client NIC frames");
+  assert(selectPcapFrames(all["udp-loss"]).frames.length === 3, "UDP Loss PCAP exports 3 unique Client NIC frames");
+
+  const ucSel = selectPcapFrames(all["udp-corrupt"]);
+  assert(ucSel.frames.length === 2 && ucSel.capturePoint === "Server NIC", "UDP Corrupt PCAP exports 2 unique Server NIC frames (1 valid, 1 bad checksum)");
+  assert(selectPcapFrames(all["cache-explicit-miss"]).frames.length === 5, "Explicit Cache MISS exports 5 Client NIC frames (zero duplicate WAN hops)");
+  assert(selectPcapFrames(all["cache-transparent-miss"]).frames.length === 7, "Transparent Cache MISS exports 7 Client NIC frames (zero duplicate WAN hops)");
+  assert(selectPcapFrames(all["l3-ipv4-frag"]).frames.length === 3, "IPv4 Fragmentation (4000B/MTU 1500) exports 3 Receiver NIC fragments ready for Wireshark reassembly");
+  assert(selectPcapFrames(all["l2-arp"]).frames.length === 3, "ARP exports 3 unique frames (1 broadcast, 1 reply, 1 ICMP Echo)");
 }
 
 if (typeof print === "function") {

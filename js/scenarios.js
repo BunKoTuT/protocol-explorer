@@ -6,7 +6,7 @@
   const Wire = root.Wire || (typeof require === "function" ? require("./wire.js") : null);
   const RoutingEngine = root.RoutingEngine || (typeof require === "function" ? require("./routing.js") : null);
   const {
-    MACS, IPS, toHex,
+    MACS, IPS, toHex, u16Bytes, asciiBytes, onesComplementChecksum,
     buildDnsPayload, buildHttpPayload, buildUdpAppPayload, buildBinaryPayload,
     buildFrame, buildArpFrame, buildThreeHopTrip
   } = Wire;
@@ -284,48 +284,18 @@
 
       const stepsData = [
         {
-          from: "Host A", to: "L2 Switch", fromCol: 0, toCol: 1,
-          arpTable: [],
-          banner: "ARP CACHE MISS: Who has 192.168.1.1?",
+          from: "Host A", to: "Gateway", fromCol: 0, toCol: 3,
+          arpTable: [{ ip: "192.168.1.42", mac: "AA:BB:CC:11:22:33", owner: "Gateway Cache", state: "LEARNED" }],
+          banner: "BROADCAST (FF:FF:FF...): Switch floods → Host B ignores, Gateway matches!",
           frame: buildArpFrame({
             id: 1, phase: 0, phaseColor: "#f472b6", markerId: "arr-rose", flagClass: "flag-dns",
-            hopLabel: "Host A → Switch (Bcast)", fromCol: 0, toCol: 1,
+            hopLabel: "Host A → Broadcast (LAN)", fromCol: 0, toCol: 3,
             ethSrcMac: MACS.CLIENT, ethDstMac: MACS.BROADCAST, opcode: 1,
             senderMac: MACS.CLIENT, senderIp: IPS.CLIENT, targetMac: MACS.ZERO, targetIp: IPS.GATEWAY,
             badgeText: "ARP REQ", pillText: "ARP REQ (FF:FF:FF...)",
-            info: "Who has 192.168.1.1? Tell 192.168.1.42 (Broadcast)",
-            title: "Step 1 (ARP Request Broadcast) · Host A → L2 Switch (EtherType 0x0806)",
-            desc: "Host A needs Gateway 192.168.1.1's MAC address, but its ARP Cache is empty! It wraps a 28-byte RFC 826 ARP Request inside an Ethernet Broadcast frame (Dst MAC = FF:FF:FF:FF:FF:FF)."
-          })
-        },
-        {
-          from: "L2 Switch", to: "Host B", fromCol: 1, toCol: 2,
-          arpTable: [],
-          banner: "Host B ignores (192.168.1.1 ≠ 192.168.1.20)",
-          frame: buildArpFrame({
-            id: 2, phase: 0, phaseColor: "#94a3b8", markerId: "arr-rose", flagClass: "flag-drop",
-            hopLabel: "Switch → Host B (Ignore)", fromCol: 1, toCol: 2,
-            ethSrcMac: MACS.CLIENT, ethDstMac: MACS.BROADCAST, opcode: 1,
-            senderMac: MACS.CLIENT, senderIp: IPS.CLIENT, targetMac: MACS.ZERO, targetIp: IPS.GATEWAY,
-            badgeText: "FLOOD (IGN)", pillText: "BCAST → Host B (Ignore)",
-            info: "Flooded to Port 2 · Host B checks Target IP → Silent Ignore",
-            title: "Step 2 (Switch Broadcast Flood) · Host B Receives & Silently Ignores",
-            desc: "Because Dst MAC is Broadcast (FF:FF:FF:FF:FF:FF), the L2 Switch floods the frame out all other ports. Host B inspects Target IP (192.168.1.1 ≠ 192.168.1.20) and discards it."
-          })
-        },
-        {
-          from: "L2 Switch", to: "Gateway", fromCol: 1, toCol: 3,
-          arpTable: [{ ip: "192.168.1.42", mac: "AA:BB:CC:11:22:33", owner: "Gateway Cache", state: "LEARNED" }],
-          banner: "MATCH! Gateway 192.168.1.1 prepares Unicast Reply",
-          frame: buildArpFrame({
-            id: 3, phase: 0, phaseColor: "#fbbf24", markerId: "arr-amber", flagClass: "flag-origin",
-            hopLabel: "Switch → Gateway (Match!)", fromCol: 1, toCol: 3,
-            ethSrcMac: MACS.CLIENT, ethDstMac: MACS.BROADCAST, opcode: 1,
-            senderMac: MACS.CLIENT, senderIp: IPS.CLIENT, targetMac: MACS.ZERO, targetIp: IPS.GATEWAY,
-            badgeText: "TARGET MATCH", pillText: "MATCH! 192.168.1.1",
-            info: "Gateway matches Target IP 192.168.1.1 & caches Host A's MAC",
-            title: "Step 3 (Target Match) · Gateway Recognizes Its IP & Caches Host A",
-            desc: "Gateway receives the flooded ARP Request, matches Target IP 192.168.1.1, opportunistically caches Host A's IP→MAC mapping, and builds a Unicast ARP Reply."
+            info: "Who has 192.168.1.1? Tell 192.168.1.42 (Broadcast; Host B ignores)",
+            title: "Step 1 (ARP Request Broadcast) · Host A Broadcasts via L2 Switch (EtherType 0x0806)",
+            desc: "Host A needs Gateway 192.168.1.1's MAC address, so it sends ONE 42-byte RFC 826 ARP Request to Broadcast MAC FF:FF:FF:FF:FF:FF. The L2 Switch floods it to every port: Host B (192.168.1.20) silently ignores it, while Gateway (192.168.1.1) matches its IP and opportunistically caches Host A's MAC."
           })
         },
         {
@@ -333,30 +303,32 @@
           arpTable: [{ ip: "192.168.1.1", mac: "DE:AD:BE:EF:00:01", owner: "Host A Cache", state: "DYNAMIC" }],
           banner: "UNICAST REPLY: 192.168.1.1 is at DE:AD:BE:EF:00:01",
           frame: buildArpFrame({
-            id: 4, phase: 1, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack",
+            id: 2, phase: 1, phaseColor: "#34d399", markerId: "arr-green", flagClass: "flag-ack",
             hopLabel: "Gateway → Host A (Unicast)", fromCol: 3, toCol: 0,
             ethSrcMac: MACS.ROUTER_LAN, ethDstMac: MACS.CLIENT, opcode: 2,
             senderMac: MACS.ROUTER_LAN, senderIp: IPS.GATEWAY, targetMac: MACS.CLIENT, targetIp: IPS.CLIENT,
             badgeText: "ARP REPLY", pillText: "ARP REPLY (Unicast)",
             info: "192.168.1.1 is at DE:AD:BE:EF:00:01 (Opcode=2, Unicast)",
-            title: "Step 4 (Unicast ARP Reply) · Gateway → Host A (Opcode = 2)",
-            desc: "Gateway replies directly to Host A's unicast MAC (AA:BB:CC:11:22:33) with Opcode=2 and its hardware address DE:AD:BE:EF:00:01. Host A stores this in its ARP Cache!"
+            title: "Step 2 (Unicast ARP Reply) · Gateway → Host A (Opcode = 2)",
+            desc: "Gateway replies directly to Host A's unicast MAC (AA:BB:CC:11:22:33) with Opcode=2 and its hardware address DE:AD:BE:EF:00:01. Host A stores this mapping in its ARP Cache!"
           })
         },
         {
           from: "Host A", to: "Gateway", fromCol: 0, toCol: 3,
           arpTable: [{ ip: "192.168.1.1", mac: "DE:AD:BE:EF:00:01", owner: "Host A Cache", state: "CACHE HIT ✓" }],
-          banner: "ARP RESOLVED! Queued IPv4 packet sent with Dst MAC",
+          banner: "ARP RESOLVED! Queued ICMP Echo Request sent to Gateway MAC",
           frame: buildFrame({
-            id: 5, phase: 2, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "IPv4/UDP",
-            hopLabel: "Host A → Gateway (IPv4)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 3,
+            id: 3, phase: 2, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "ICMP",
+            hopLabel: "Host A → Gateway (ICMP)", linkIndex: 0, dir: "fwd", fromCol: 0, toCol: 3,
             srcMac: MACS.CLIENT, dstMac: MACS.ROUTER_LAN, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
-            l4: "udp", srcPort: 54000, dstPort: 53, ipId: 0x2201, ttl: 64,
-            badgeText: "IPv4 SENT", pillText: "IPv4 (Dst MAC Known!)",
-            info: "EtherType 0x0800 · Dst MAC DE:AD:BE:EF:00:01 (ARP Cache HIT)",
-            l7: buildUdpAppPayload([{ name: "Queued Data", value: "Outbound IPv4 Datagram", raw: "IPv4:NEXT-HOP-OK", desc: "Now that Host A knows the Gateway's MAC, it transmits its queued L3 packet with EtherType 0x0800." }], "Outbound IPv4 Payload"),
-            title: "Step 5 (ARP Cache Hit) · Host A Transmits Queued IPv4 Frame to Gateway",
-            desc: "With 192.168.1.1 → DE:AD:BE:EF:00:01 cached, Host A immediately encapsulates its outbound IPv4 packet (EtherType 0x0800) with the Gateway's MAC and sends it on the wire!"
+            l4: "icmp", icmpType: 8, icmpCode: 0, icmpRest: [0x12, 0x34, 0x00, 0x01],
+            icmpTypeName: "Echo (ping) Request", icmpCodeName: "No Code",
+            ipId: 0x2201, ttl: 64,
+            badgeText: "ICMP PING", pillText: "ICMP Echo (Dst MAC Known!)",
+            info: "Echo (ping) request to 93.184.216.34 · Dst MAC DE:AD:BE:EF:00:01",
+            l7: buildUdpAppPayload([{ name: "ICMP Echo Data", value: "ping 93.184.216.34 (18B payload)", raw: "ping 93.184.216.34", desc: "Real RFC 792 ICMP Echo Request payload transmitted once Host A resolves the Default Gateway's MAC via ARP." }], "ICMP Echo Payload (Data)"),
+            title: "Step 3 (ARP Cache Hit) · Host A Sends Queued ICMP Echo Request to Gateway",
+            desc: "With 192.168.1.1 → DE:AD:BE:EF:00:01 cached, Host A immediately encapsulates its queued ICMP Echo Request (EtherType 0x0800, Dst IP 93.184.216.34) with the Gateway's MAC and sends it on the wire!"
           })
         }
       ];
@@ -379,13 +351,13 @@
           { label: "Host B", x: 360, color: "#94a3b8" },
           { label: "Gateway", x: 505, color: "#fbbf24" }
         ],
-        subtitle: "Layer 2 (Link) · RFC 826 ARP (EtherType 0x0806) · Broadcast Request → Unicast Reply → ARP Cache",
+        subtitle: "Layer 2 (Link) · RFC 826 ARP (EtherType 0x0806) · Broadcast Request → Unicast Reply → ICMP Echo Sent",
         topoTitle: "ARP (Address Resolution Protocol) — Resolving Gateway IP 192.168.1.1 to MAC",
         dimmedNodes: [],
         phases: [
-          { label: "1. ARP Broadcast (1–3)", startHop: 0, color: "#f472b6" },
-          { label: "2. Unicast Reply (4)", startHop: 3, color: "#34d399" },
-          { label: "3. IPv4 Sent (5)", startHop: 4, color: "#38bdf8" }
+          { label: "1. ARP Broadcast", startHop: 0, color: "#f472b6" },
+          { label: "2. Unicast Reply", startHop: 1, color: "#34d399" },
+          { label: "3. ICMP Sent", startHop: 2, color: "#38bdf8" }
         ],
         hops
       };
@@ -474,7 +446,10 @@
           srcMac: s.srcMac, dstMac: s.dstMac, srcIp: s.srcIp, dstIp: s.dstIp,
           l4: "udp", srcPort: s.srcPort, dstPort: s.dstPort, ipId: 0x2300 + s.id, ttl: 64,
           badgeText: s.badge, pillText: s.pill, info: s.info,
-          l7: buildUdpAppPayload(s.payload, `DHCP (BOOTP · UDP ${s.srcPort}→${s.dstPort})`),
+          l7: buildUdpAppPayload(s.payload, `DHCP (BOOTP · UDP ${s.srcPort}→${s.dstPort}) (Simulated Payload)`, {
+            simulated: true,
+            simulatedNote: "Simulated payload: readable DHCP/BOOTP fields inside byte-accurate Ethernet/IPv4/UDP (68↔67) headers — Wireshark decodes L2–L4, not binary RFC 2131 BOOTP/DHCP options."
+          }),
           title: s.title, desc: s.desc
         });
         frame.l2Step = { from: s.from, to: s.to, lease: s.lease };
@@ -695,7 +670,10 @@
             raw: `N=[${st.visited.join(",")}]`,
             desc: "Set of routers whose least-cost path from the source is permanently confirmed."
           }
-        ], `OSPF Link-State Control Message — Step ${i + 1}`);
+        ], `OSPF Link-State Control Message — Step ${i + 1} (Simulated Payload)`, {
+          simulated: true,
+          simulatedNote: "Simulated payload: real OSPF runs directly over IPv4 Protocol 89 (no UDP/TCP transport header). Wrapped in UDP here with readable LSA/SPF state for interactive inspection."
+        });
 
         const frame = buildFrame({
           id: i + 1,
@@ -746,8 +724,8 @@
         rtMode: "ospf",
         rtData: sim,
         seqCols,
-        subtitle: `L3 Control Plane · OSPF Dijkstra SPF from Router ${sim.source} · ${sim.graph.label}`,
-        topoTitle: `Link-State Routing (OSPF / Dijkstra) — Source Router ${sim.source} (${sim.graph.label})`,
+        subtitle: `L3 Control Plane · OSPF Dijkstra SPF from Router ${sim.source} · Real OSPF runs directly over IP (Protocol 89); wrapped in UDP here as a simulated payload`,
+        topoTitle: `Link-State Routing (OSPF · Real IP Proto 89, Simulated Payload) — Source Router ${sim.source}`,
         dimmedNodes: [],
         phases: [
           { label: "1. LSA Flood", startHop: 0, color: "#fbbf24" },
@@ -780,7 +758,10 @@
             raw: `DY=${st.dv.y.cost} DZ=${st.dv.z.cost}`,
             desc: "Current Bellman-Ford least-cost estimates toward destination x at routers y and z."
           }
-        ], `RIP Distance-Vector (UDP/520) — Step ${i + 1}`);
+        ], `RIP Distance-Vector (UDP/520) — Step ${i + 1} (Simulated Payload)`, {
+          simulated: true,
+          simulatedNote: "Simulated payload: readable RIP distance-vector updates inside byte-accurate Ethernet/IPv4/UDP (520) headers — Wireshark decodes L2–L4, not binary RFC 2453 RIPv2 entries."
+        });
 
         const frame = buildFrame({
           id: i + 1,
@@ -872,7 +853,10 @@
             raw: `AS=[${st.asPath}] LP=${st.localPref}`,
             desc: "BGP evaluates LOCAL-PREF first (highest wins), then shortest AS-PATH length."
           }
-        ], `BGP-4 UPDATE (TCP/179) — Step ${i + 1}`);
+        ], `BGP-4 UPDATE (TCP/179) — Step ${i + 1} (Simulated Payload)`, {
+          simulated: true,
+          simulatedNote: "Simulated payload: readable BGP-4 NLRI/AS-PATH attributes inside byte-accurate Ethernet/IPv4/TCP (179) headers — Wireshark decodes L2–L4, not binary RFC 4271 BGP UPDATE messages."
+        });
 
         const frame = buildFrame({
           id: i + 1,
@@ -986,15 +970,29 @@
 
       const hops = [];
 
-      // Step 1: Original unfragmented datagram from Sender -> Router R1
-      const origL7 = buildUdpAppPayload([
+      // Build the ACTUAL full-size original UDP datagram payload (8B real UDP header + full payload bytes)
+      // so every IPv4 fragment carries real full-length bytes that Wireshark reassembles cleanly!
+      const udpDataLen = origPayload - 8;
+      const pattern = asciiBytes("IPV4_FRAG_DATA__");
+      const udpDataBytes = new Array(udpDataLen);
+      for (let i = 0; i < udpDataLen; i++) udpDataBytes[i] = pattern[i % pattern.length];
+
+      const fullUdpHdr = [...u16Bytes(54000), ...u16Bytes(5000), ...u16Bytes(origPayload), 0x00, 0x00];
+      const fullUdpPseudo = [...IPS.CLIENT, ...IPS.SERVER, 0x00, 17, ...u16Bytes(origPayload)];
+      const fullUdpChecksum = onesComplementChecksum([...fullUdpPseudo, ...fullUdpHdr, ...udpDataBytes]);
+      fullUdpHdr[6] = (fullUdpChecksum >>> 8) & 0xff;
+      fullUdpHdr[7] = fullUdpChecksum & 0xff;
+      const fullIpPayload = [...fullUdpHdr, ...udpDataBytes]; // Exact length = origPayload (origSize - 20)
+
+      // Step 1: Original unfragmented datagram from Sender -> Router R1 (full wire size = 14 + origSize)
+      const origL7 = buildBinaryPayload([
         {
-          name: "Original Datagram",
-          value: `${origSize}B total = 20B IPv4 header + ${origPayload}B payload (ID=0x7777)`,
-          raw: `ORIG=${origSize}B ID=7777`,
-          desc: `Transmitted with DF=0 (fragmentation allowed) across an MTU 4000B local link before hitting Router R1's ${mtu}B bottleneck.`
+          name: "Full UDP Payload",
+          value: `${udpDataLen} bytes of data (${origSize}B total = 20B IPv4 + 8B UDP + ${udpDataLen}B data)`,
+          rawBytes: udpDataBytes,
+          desc: `Full-size ${udpDataLen}-byte UDP payload transmitted with DF=0 across an MTU 4000B local link before hitting Router R1's ${mtu}B bottleneck.`
         }
-      ], "IPv4 Datagram — Original Payload");
+      ], `UDP Application Payload (${udpDataLen} Bytes)`);
 
       const hop0 = buildFrame({
         id: 1, phase: 0, phaseColor: "#38bdf8", markerId: "arr-blue", flagClass: "flag-syn", protoLabel: "IPv4",
@@ -1004,14 +1002,13 @@
         fragFlagsOffset: 0x0000,
         fragFlagsLabel: "0x0000 (DF=0, MF=0, Offset=0)",
         fragFlagsDesc: "DF=0 permits intermediate routers to fragment this datagram if the outgoing link MTU is smaller than Total Length.",
-        logicalIpLen: origSize,
         badgeText: `ORIG ${origSize}B`, pillText: `Orig ${origSize}B (ID=0x7777)`,
         info: `Total=${origSize}B Payload=${origPayload}B ID=0x7777 DF=0 MF=0 Off=0`,
         l7: origL7,
         title: `Step 1: Sender Transmits ${origSize}-Byte Datagram (DF=0) to Router R1`,
         desc: fragments.length > 1
-          ? `Sender puts a ${origSize}B IPv4 datagram (20B header + ${origPayload}B data, ID=0x7777) onto the local link. Router R1's outgoing link has MTU=${mtu}B, so R1 must split the payload into ${fragments.length} RFC 791 fragments (max ${maxData}B data per fragment, multiple of 8 bytes).`
-          : `Sender transmits a ${origSize}B IPv4 datagram (ID=0x7777). Because ${origSize}B ≤ outgoing MTU (${mtu}B), Router R1 can forward it intact without fragmentation!`
+          ? `Sender puts a real ${origSize}B IPv4 datagram (20B header + ${origPayload}B UDP datagram, ID=0x7777) onto the local link. Router R1's outgoing link has MTU=${mtu}B, so R1 slices the payload into ${fragments.length} full-size RFC 791 fragments (max ${maxData}B data per fragment, multiple of 8 bytes) that Wireshark can reassemble.`
+          : `Sender transmits a real ${origSize}B IPv4 datagram (ID=0x7777). Because ${origSize}B ≤ outgoing MTU (${mtu}B), Router R1 forwards it intact without fragmentation!`
       });
       hop0.l2Step = {
         from: "Sender", to: "Router R1", origSize, origPayload, mtu, maxData,
@@ -1019,7 +1016,7 @@
       };
       hops.push(hop0);
 
-      // Steps 2..(K+1): Each fragment forwarded Router R1 -> Receiver
+      // Steps 2..(K+1): Each full-size RFC 791 fragment forwarded Router R1 -> Receiver
       let cumBytes = 0;
       fragments.forEach((f, idx) => {
         cumBytes += f.dataLen;
@@ -1030,34 +1027,70 @@
         const markerId = isLast ? "arr-green" : "arr-amber";
         const flagClass = isLast ? "flag-ack" : "flag-origin";
         const hexWord = `0x${toHex(f.flagsOffset, 4)}`;
+        const sliceBytes = fullIpPayload.slice(f.offsetBytes, f.offsetBytes + f.dataLen);
 
-        const fragL7 = buildUdpAppPayload([
-          {
-            name: isSingle ? "Intact Payload" : `Fragment #${f.index} / ${fragments.length}`,
-            value: `Bytes ${f.offsetBytes}..${f.byteEnd} (${f.dataLen}B data · Total ${f.totalLen}B)`,
-            raw: `FRAG=${f.index}/${fragments.length} OFF=${f.offsetUnits}`,
-            desc: isSingle
-              ? `Forwarded whole because ${origSize}B ≤ MTU ${mtu}B.`
-              : `RFC 791 8-byte aligned slice: Offset = ${f.offsetBytes} / 8 = ${f.offsetUnits}, MF = ${f.mf} (${f.mf ? "more fragments follow" : "final fragment — triggers reassembly!"}).`
-          }
-        ], isSingle ? "IPv4 Payload (Unfragmented)" : `IPv4 Fragment #${f.index} Slice (${f.dataLen}B)`);
+        const rawLayers = [];
+        if (f.offsetBytes === 0) {
+          // RFC 791: Only Fragment #1 (Offset 0) carries the 8-byte UDP header!
+          rawLayers.push({
+            id: "udp", cssClass: "layer-udp",
+            name: isSingle ? "User Datagram Protocol (UDP)" : "User Datagram Protocol (UDP — Carried in Fragment #1 Only)",
+            range: [34, 41],
+            fields: [
+              { name: "Source Port", value: `54000 (0x${toHex(54000, 4)})`, range: [34, 35], changed: false, desc: "Transmitting UDP port (present only in Fragment #1 at Offset 0)." },
+              { name: "Destination Port", value: `5000 (0x${toHex(5000, 4)})`, range: [36, 37], changed: false, desc: "Receiving UDP port (5000)." },
+              { name: "Length", value: `${origPayload} bytes (full reassembled UDP datagram)`, range: [38, 39], changed: false, desc: `RFC 768 UDP Length covers the entire ${origPayload}-byte reassembled datagram across all ${fragments.length} fragments.` },
+              { name: "Checksum", value: `0x${toHex(fullUdpChecksum, 4)} (Valid over full ${origPayload}B)`, range: [40, 41], changed: false, desc: "RFC 1071 UDP checksum computed over the complete unfragmented datagram; verified by Receiver after IPv4 reassembly." }
+            ]
+          });
+          rawLayers.push({
+            id: "data", cssClass: "layer-data",
+            name: isSingle ? `UDP Payload (${f.dataLen - 8} Bytes)` : `IPv4 Fragment #1 Data Slice (${f.dataLen - 8}B after 8B UDP hdr)`,
+            range: [42, 33 + f.dataLen],
+            fields: [
+              {
+                name: isSingle ? "Intact Payload" : `Fragment #1 / ${fragments.length}`,
+                value: `IP payload bytes 8..${f.byteEnd} (${f.dataLen - 8}B UDP data · Total IP ${f.totalLen}B)`,
+                range: [42, 33 + f.dataLen], changed: false,
+                desc: isSingle
+                  ? `Forwarded whole because ${origSize}B ≤ MTU ${mtu}B.`
+                  : `Full-size RFC 791 fragment #1: 8B UDP header + ${f.dataLen - 8}B payload = ${f.dataLen}B IP payload (Offset=0, MF=1).`
+              }
+            ]
+          });
+        } else {
+          // RFC 791: Subsequent fragments (Offset > 0) carry raw IP payload bytes with NO duplicate UDP header!
+          rawLayers.push({
+            id: "data", cssClass: "layer-data",
+            name: `IPv4 Fragment #${f.index} Raw Payload (${f.dataLen}B · No UDP Header)`,
+            range: [34, 33 + f.dataLen],
+            fields: [
+              {
+                name: `Fragment #${f.index} / ${fragments.length}`,
+                value: `IP payload bytes ${f.offsetBytes}..${f.byteEnd} (${f.dataLen}B · Total IP ${f.totalLen}B)`,
+                range: [34, 33 + f.dataLen], changed: false,
+                desc: `RFC 791 continuation slice (no L4 header): Offset = ${f.offsetBytes} / 8 = ${f.offsetUnits}, MF = ${f.mf} (${f.mf ? "more fragments follow" : "final fragment — triggers Wireshark & host reassembly!"}).`
+              }
+            ]
+          });
+        }
 
         const frame = buildFrame({
           id: idx + 2, phase, phaseColor, markerId, flagClass, protoLabel: "IPv4",
           hopLabel: "Router R1 → Receiver", linkIndex: 0, dir: "fwd", fromCol: 1, toCol: 2,
           srcMac: MACS.ROUTER_WAN, dstMac: MACS.SERVER, srcIp: IPS.CLIENT, dstIp: IPS.SERVER,
-          l4: "udp", srcPort: 54000, dstPort: 5000, ipId, ttl: 63,
+          rawIpProto: 17,
+          rawIpPayload: { bytes: sliceBytes, layers: rawLayers },
+          ipId, ttl: 63,
           fragFlagsOffset: f.flagsOffset,
           fragFlagsLabel: `${hexWord} (DF=0, MF=${f.mf}, Offset=${f.offsetUnits} → ${f.offsetBytes}B)`,
           fragFlagsDesc: `Bit 13 MF=${f.mf} (${f.mf ? "More Fragments follow" : "Last fragment of ID 0x7777"}). 13-bit Fragment Offset = ${f.offsetUnits} × 8 = byte ${f.offsetBytes} of original payload.`,
-          logicalIpLen: f.totalLen,
           changedFields: isSingle ? ["ttl", "ipChecksum"] : ["totalLen", "fragFlags", "ttl", "ipChecksum"],
           badgeText: isSingle ? `INTACT ${f.totalLen}B` : `FRAG #${f.index} MF=${f.mf}`,
           pillText: isSingle ? `Intact ${f.totalLen}B ✓` : `Frag #${f.index} · ${f.totalLen}B · Off=${f.offsetUnits}`,
           info: isSingle
             ? `No fragmentation (${origSize}B ≤ MTU ${mtu}B) · MF=0 Off=0`
             : `Len=${f.totalLen}B (20+${f.dataLen}) ID=0x7777 MF=${f.mf} Off=${f.offsetUnits} (${f.offsetBytes}..${f.byteEnd})`,
-          l7: fragL7,
           title: isSingle
             ? `Step 2: Router R1 Forwards ${origSize}B Datagram Intact (No Fragmentation)`
             : isLast
@@ -1066,8 +1099,8 @@
           desc: isSingle
             ? `Datagram size (${origSize}B) fits inside MTU=${mtu}B. Router R1 only decrements TTL (64→63), recalculates the IPv4 checksum, and forwards it whole.`
             : isLast
-            ? `Final fragment carries the remaining ${f.dataLen}B (bytes ${f.offsetBytes}..${f.byteEnd}) with MF=0 and Offset=${f.offsetUnits} (${hexWord}). Receiver matches ID=0x7777, verifies all ${origPayload}B arrived with no gaps, and reassembles the original ${origSize}B datagram!`
-            : `Router R1 slices ${f.dataLen}B (multiple of 8: ${f.dataLen / 8}×8) starting at byte ${f.offsetBytes} (Offset=${f.offsetUnits}), sets MF=1 (bytes 20–21 = ${hexWord}), keeps ID=0x7777, and recalculates the IPv4 header checksum.`
+            ? `Final full-size fragment carries the remaining ${f.dataLen}B (bytes ${f.offsetBytes}..${f.byteEnd}, Total Length ${f.totalLen}B) with MF=0 and Offset=${f.offsetUnits} (${hexWord}). Receiver & Wireshark match ID=0x7777, verify all ${origPayload}B arrived with zero gaps, and reassemble the original ${origSize}B UDP datagram!`
+            : `Router R1 slices ${f.dataLen} real payload bytes (multiple of 8: ${f.dataLen / 8}×8, Total Length ${f.totalLen}B) starting at byte ${f.offsetBytes} (Offset=${f.offsetUnits}), sets MF=1 (bytes 20–21 = ${hexWord}), keeps ID=0x7777, and recalculates the IPv4 header checksum.`
         });
         frame.l2Step = {
           from: "Router R1", to: "Receiver", origSize, origPayload, mtu, maxData,
@@ -1391,7 +1424,11 @@
             raw: `CWND=${cwnd} SSTH=${ssthresh}`,
             desc: `Sender may keep up to ${cwnd} MSS (${(cwnd * MSS).toLocaleString()} bytes) in flight during RTT ${r}.`
           }
-        ], `TCP Congestion Lab — RTT ${r} (cwnd=${cwnd} MSS)`);
+        ], `TCP Congestion Lab — RTT ${r} (Representative Sample · cwnd=${cwnd} MSS)`, {
+          simulated: true,
+          badgeLabel: "Representative Sample",
+          simulatedNote: `Representative sample frame: stands in for an entire burst of ${cwnd} MSS (${(cwnd * MSS).toLocaleString()} B) during RTT ${r}. Because intervening segments in the burst are not emitted individually, TCP Seq advances by cwnd×MSS per round (Wireshark flags uncaptured segments).`
+        });
 
         const frame = buildFrame({
           id: r,
@@ -1468,7 +1505,7 @@
       return {
         id: "tcp-congestion",
         topology: "tcp-cc",
-        subtitle: `Interactive Lab · ${cfg.algo === "reno" ? "TCP Reno" : "TCP Tahoe"} · Init ssthresh=${cfg.initSsthresh} · ${cfg.totalRounds} RTTs`,
+        subtitle: `Interactive Lab · ${cfg.algo === "reno" ? "TCP Reno" : "TCP Tahoe"} · Init ssthresh=${cfg.initSsthresh} · ${cfg.totalRounds} RTTs (1 representative sample frame per round)`,
         topoTitle: `TCP Congestion Control Lab (${cfg.algo === "reno" ? "TCP Reno" : "TCP Tahoe"}) — Adjust Parameters Above to Simulate Live`,
         dimmedNodes: [],
         phases,
@@ -2024,8 +2061,8 @@
           srcMac: MACS.NYU_DNS, dstMac: MACS.ROOT_DNS, srcIp: IPS.NYU_DNS, dstIp: IPS.ROOT_DNS,
           l4: "udp", srcPort: 55010, dstPort: 53, ipId: 0x4102, ttl: 64,
           badgeText: "2. Rec Q", pillText: "2. REC Q (RD=1)", info: "Recursive Query to Root (Heavy Load!)", l7: q2,
-          title: "Step 2: Local DNS → Root DNS (Burden Shifted to Root!)",
-          desc: "Local DNS forwards a recursive query (RD=1) to Root DNS. Root must now track state and resolve the name itself—putting heavy load at the top of the hierarchy."
+          title: "Step 2: Local DNS → Root DNS (Textbook Model — Burden Shifted to Root!)",
+          desc: "Textbook comparison model: Local DNS forwards a recursive query (RD=1) to Root DNS, shifting heavy state onto Root. Note: Real-world Root & TLD servers disable recursion (RA=0) and only return iterative referrals — only Stub → Local Resolver is recursive in practice."
         }),
         buildFrame({
           id: 3, phase: 0, phaseColor: "#fb7185", markerId: "arr-rose", flagClass: "flag-dns", protoLabel: "DNS",
@@ -2087,8 +2124,8 @@
         id: "dns-recursive",
         topology: "dns",
         dnsMode: "recursive",
-        subtitle: "5-Node DNS Hierarchy · 8 Steps · Recursive Queries (Heavy Load on Upper Tiers)",
-        topoTitle: "DNS Name Resolution: (2) Recursive Query — Burden Placed on Contacted Servers",
+        subtitle: "5-Node DNS Hierarchy · 8 Steps · Textbook Recursive Model (Real Root & TLD servers disable recursion and return iterative referrals)",
+        topoTitle: "DNS Name Resolution: (2) Recursive Query — Textbook Model (Real Root/TLD Do Not Recurse)",
         dimmedNodes: [],
         phases: [
           { label: "1. Downward Queries (1–4)", startHop: 0, color: "#fb7185" },
