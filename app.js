@@ -70,6 +70,8 @@
       stage3dWrap: document.getElementById("stage-3d-wrap"),
       stage3dViewport: document.getElementById("stage-3d-viewport"),
       stage3dLabels: document.getElementById("stage-3d-labels"),
+      stage3dPill: document.getElementById("stage-3d-pill"),
+      stage3dLinkHud: document.getElementById("stage-3d-link-hud"),
       stage3dStatus: document.getElementById("stage-3d-status"),
       stage3dSide: document.getElementById("stage-3d-side"),
       stage3dSideSvg: document.getElementById("stage-3d-side-svg"),
@@ -451,6 +453,8 @@
       stage3dInstance = Stage3D.createStage3D({
         viewportEl: el.stage3dViewport,
         labelsEl: el.stage3dLabels,
+        stagePillEl: el.stage3dPill,
+        linkHudEl: el.stage3dLinkHud,
         statusEl: el.stage3dStatus,
         onFallback: () => {
           stage3dAvailable = false;
@@ -1601,8 +1605,9 @@
       const pt = activePath.getPointAtLength(totalLen * travelP);
       el.packetSprite.setAttribute("transform", `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})`);
       el.packetPillBg.setAttribute("fill", hop.phaseColor);
-      el.packetPillText.textContent = hop.pillText;
-      const pillW = Math.max(72, hop.pillText.length * 6.4 + 18);
+      const compactPillTxt = isDynamicRoute && hop.pillText.length > 16 ? hop.badgeText : hop.pillText;
+      el.packetPillText.textContent = compactPillTxt;
+      const pillW = Math.max(66, compactPillTxt.length * 6.3 + 16);
       const pillH = 22;
       el.packetPillBg.setAttribute("x", (-pillW / 2).toFixed(1));
       el.packetPillBg.setAttribute("width", pillW.toFixed(1));

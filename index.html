@@ -15,12 +15,12 @@
   <meta name="twitter:image" content="https://bunkotut.github.io/protocol-explorer/docs/hero-url-journey.png" />
   <meta name="theme-color" content="#060912" />
   <title>Protocol Explorer · Interactive Networking Visualizer</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=20" />
-  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png?v=20" />
-  <link rel="icon" type="image/svg+xml" href="./docs/logo.svg?v=20" />
-  <link rel="shortcut icon" href="./favicon.ico?v=20" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=20" />
-  <link rel="stylesheet" href="./styles.css?v=20" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png?v=21" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64x64.png?v=21" />
+  <link rel="icon" type="image/svg+xml" href="./docs/logo.svg?v=21" />
+  <link rel="shortcut icon" href="./favicon.ico?v=21" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=21" />
+  <link rel="stylesheet" href="./styles.css?v=21" />
 </head>
 <body>
   <div class="layout">
@@ -323,6 +323,7 @@
         <div id="stage-3d-wrap" class="stage-3d-wrap" hidden>
           <div id="stage-3d-viewport" class="stage-3d-viewport">
             <div id="stage-3d-labels" class="stage-3d-labels" aria-hidden="true"></div>
+            <div id="stage-3d-pill" class="stage-3d-pill" hidden></div>
             <div id="stage-3d-controls" class="stage-3d-controls" role="toolbar" aria-label="3D camera controls">
               <button id="cam-zoom-out" class="cam-btn" type="button" title="Zoom out" aria-label="Zoom out">−</button>
               <button id="cam-zoom-in" class="cam-btn" type="button" title="Zoom in" aria-label="Zoom in">+</button>
@@ -333,6 +334,7 @@
               <button id="cam-labels" class="cam-btn active" type="button" title="Toggle device labels" aria-label="Toggle labels">🏷</button>
             </div>
             <div id="stage-3d-status" class="stage-3d-status" hidden>Loading 3D Engine…</div>
+            <div id="stage-3d-link-hud" class="stage-3d-link-hud" hidden></div>
             <div class="stage-3d-hint">Drag to orbit · Scroll to zoom</div>
           </div>
           <div id="stage-3d-side" class="stage-3d-side" hidden>
@@ -876,11 +878,11 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./js/wire.js?v=20"></script>
-  <script src="./js/pcap.js?v=20"></script>
-  <script src="./js/routing.js?v=20"></script>
-  <script src="./js/scenarios.js?v=20"></script>
-  <script src="./js/stage3d.js?v=20"></script>
-  <script src="./app.js?v=20"></script>
+  <script src="./js/wire.js?v=21"></script>
+  <script src="./js/pcap.js?v=21"></script>
+  <script src="./js/routing.js?v=21"></script>
+  <script src="./js/scenarios.js?v=21"></script>
+  <script src="./js/stage3d.js?v=21"></script>
+  <script src="./app.js?v=21"></script>
 </body>
 </html>

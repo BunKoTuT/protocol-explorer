@@ -479,23 +479,43 @@ kbd {
 .s3d-node-badge[data-theme="teal"]    { background: rgba(45, 212, 191, 0.18); color: #5eead4; border-color: rgba(45, 212, 191, 0.45); }
 .s3d-node-badge[data-theme="idle"]    { background: rgba(30, 41, 59, 0.8);    color: #94a3b8; border-color: rgba(100, 116, 139, 0.45); }
 
-.s3d-packet-pill {
+.stage-3d-pill {
+  position: absolute; top: 12px; left: 14px; z-index: 5;
+  display: inline-flex; align-items: center;
+  padding: 5px 12px; border-radius: 999px;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 800;
+  letter-spacing: 0.03em; text-transform: uppercase;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+  max-width: calc(50% - 110px);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.stage-3d-pill[hidden] { display: none; }
+
+.stage-3d-link-hud {
+  position: absolute; bottom: 9px; left: 12px; z-index: 5;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 10px; border-radius: 8px;
+  background: rgba(9, 17, 28, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  font-family: var(--font-mono); font-size: 11px; color: #e2e8f0;
+  pointer-events: none;
+}
+.stage-3d-link-hud[hidden] { display: none; }
+.s3d-hud-link { color: #fbbf24; font-weight: 800; }
+.s3d-hud-pct  { color: #38bdf8; font-weight: 800; }
+
+.s3d-drop-pill {
   position: absolute; top: 0; left: 0;
   display: inline-flex; align-items: center;
-  padding: 2.5px 9px; border-radius: 999px;
+  padding: 3px 9px; border-radius: 999px;
+  background: #f43f5e; color: #ffffff;
   font-family: var(--font-mono); font-size: 10px; font-weight: 800;
-  border: 1.5px solid #f8fafc;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  border: 1.5px solid #fecdd3;
+  box-shadow: 0 4px 14px rgba(244, 63, 94, 0.45);
   white-space: nowrap;
 }
-.s3d-packet-pill::after {
-  content: "";
-  position: absolute; left: 50%; bottom: -6px;
-  transform: translateX(-50%);
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-top: 5px solid #f8fafc;
-}
+.s3d-drop-pill[hidden] { display: none; }
 
 .stage-3d-controls {
   position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
