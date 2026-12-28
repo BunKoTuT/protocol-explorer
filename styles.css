@@ -395,7 +395,7 @@ kbd {
     radial-gradient(ellipse 70% 80% at 50% 30%, rgba(37, 99, 235, 0.1), transparent 70%);
   display: flex; justify-content: center;
 }
-.topology-svg { width: 100%; max-width: 1240px; height: auto; display: block; }
+.topology-svg { width: 100%; max-width: 1680px; height: auto; display: block; }
 .topology-svg[hidden] { display: none; }
 .topology-svg.mobile-portrait { width: 100%; max-width: 440px; margin: 0 auto; }
 .topology-svg.mobile-scroll { min-width: 720px; }
@@ -418,9 +418,10 @@ kbd {
 }
 
 .stage-3d-wrap {
-  width: 100%; max-width: 1240px;
+  width: 100%;
+  max-width: none;
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(420px, 496px);
+  grid-template-columns: minmax(0, 1.45fr) clamp(420px, 34%, 580px);
   gap: 12px;
   align-items: stretch;
 }
@@ -429,7 +430,7 @@ kbd {
 
 .stage-3d-viewport {
   position: relative;
-  height: 360px;
+  height: clamp(360px, 38vh, 430px);
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid #1e3346;
@@ -438,7 +439,7 @@ kbd {
   touch-action: none;
   user-select: none;
 }
-.stage-3d-wrap.full-width .stage-3d-viewport { height: 420px; }
+.stage-3d-wrap.full-width .stage-3d-viewport { height: clamp(390px, 42vh, 470px); }
 .stage-3d-viewport:active { cursor: grabbing; }
 .stage-3d-canvas { width: 100%; height: 100%; display: block; }
 
@@ -577,7 +578,7 @@ kbd {
   background: rgba(10, 16, 30, 0.9);
   display: flex; align-items: center; justify-content: center;
   padding: 0;
-  height: 360px;
+  height: clamp(360px, 38vh, 430px);
 }
 .stage-3d-side[hidden] { display: none; }
 .stage-3d-side-svg { width: 100%; height: 100%; display: block; }
@@ -731,7 +732,7 @@ kbd {
 
 /* ---------------- 7. Dock & Tabs ---------------- */
 .dock { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
-.dock-card { height: 580px; }
+.dock-card { height: clamp(580px, 50vh, 720px); }
 
 .tabs {
   display: inline-flex; gap: 2px; padding: 3px;
@@ -754,7 +755,7 @@ kbd {
 .tab-panel[hidden] { display: none; }
 
 .seq-wrap { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; background: rgba(2, 6, 23, 0.35); }
-.seq-svg { width: 100%; min-width: 500px; display: block; }
+.seq-svg { width: 100%; max-width: 920px; min-width: 500px; height: auto; margin: 0 auto; display: block; }
 .seq-arrow-group { cursor: pointer; transition: opacity 0.15s ease; }
 .seq-arrow-group:hover { opacity: 1 !important; }
 
@@ -1208,7 +1209,7 @@ kbd {
 .inspector-split {
   display: grid;
   grid-template-columns: 1fr;
-  grid-template-rows: minmax(0, 1.45fr) minmax(0, 0.75fr);
+  grid-template-rows: minmax(0, 1.15fr) minmax(0, 0.95fr);
   flex: 1; min-height: 0;
 }
 .decode-pane { max-height: none; border-right: none; border-bottom: 1px solid var(--stroke); }
@@ -1216,6 +1217,14 @@ kbd {
 .layer-card { flex-shrink: 0; background: rgba(2, 6, 23, 0.5); border-color: var(--stroke); }
 .field-offset { background: rgba(30, 41, 59, 0.7); }
 .hex-grid { min-width: 480px; }
+
+@media (min-width: 1760px) {
+  .inspector-split {
+    grid-template-columns: minmax(0, 1.05fr) minmax(490px, 1fr);
+    grid-template-rows: 1fr;
+  }
+  .decode-pane { border-right: 1px solid var(--stroke); border-bottom: none; }
+}
 
 /* ---------------- 9b. Interactive Lab Controls, Lab Guide & Bit-Flip Lab ---------------- */
 .guide-toggle-btn {

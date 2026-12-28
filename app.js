@@ -1758,7 +1758,7 @@
       const rowH = 26;
       const svgH = Math.max(270, 52 + hops.length * rowH);
       el.seqSvg.setAttribute("viewBox", `0 0 584 ${svgH}`);
-      el.seqSvg.style.height = `${svgH}px`;
+      el.seqSvg.style.height = "auto";
 
       el.seqLifelines.innerHTML = cols.map((c, idx) => {
         const dim = proto.dimmedNodes.includes(idx) ? 0.35 : 1;
