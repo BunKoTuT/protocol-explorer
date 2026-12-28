@@ -1,26 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
-  <defs>
-    <linearGradient id="pe-bg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="55%" stop-color="#818cf8"/>
-      <stop offset="100%" stop-color="#c084fc"/>
-    </linearGradient>
-    <linearGradient id="pe-facet" x1="32" y1="9" x2="32" y2="33" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#pe-bg)"/>
-  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="#ffffff" stroke-opacity="0.26" stroke-width="1.5"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1a202c"/>
+  <rect x="3.25" y="3.25" width="57.5" height="57.5" rx="12.75" stroke="#2d3748" stroke-width="2.5"/>
   <!-- 3D Prism Top Facet -->
-  <path d="M32 10 L51 21 L32 32 L13 21 Z" fill="url(#pe-facet)"/>
+  <path d="M32 10 L51 21 L32 32 L13 21 Z" fill="#58a6ff" fill-opacity="0.22"/>
   <!-- Outer Geometric Hexagon -->
-  <path d="M32 10 L51 21 V43 L32 54 L13 43 V21 Z" stroke="#ffffff" stroke-width="3.2" stroke-linejoin="round"/>
-  <!-- Inner Subtle Prism Ribs -->
-  <path d="M32 10 V19 M51 21 L44 25 M13 21 L20 25" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.8" stroke-linecap="round"/>
-  <!-- Glowing Packet Pulse Wave -->
-  <path d="M19 32 H25.2 L29.2 22.8 L34.8 41.2 L38.8 32 H45" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 10 L51 21 V43 L32 54 L13 43 V21 Z" stroke="#e6edf3" stroke-width="3.6" stroke-linejoin="round"/>
+  <!-- Packet Pulse Wave -->
+  <path d="M19 32 H25.2 L29.2 22.8 L34.8 41.2 L38.8 32 H45" stroke="#58a6ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
   <!-- Endpoint Packet Nodes -->
-  <circle cx="19" cy="32" r="2.8" fill="#e0f2fe"/>
-  <circle cx="45" cy="32" r="2.8" fill="#ffffff"/>
+  <circle cx="19" cy="32" r="3" fill="#58a6ff"/>
+  <circle cx="45" cy="32" r="3" fill="#e6edf3"/>
 </svg>
