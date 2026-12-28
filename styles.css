@@ -420,7 +420,7 @@ kbd {
 .stage-3d-wrap {
   width: 100%; max-width: 1240px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(420px, 496px);
   gap: 12px;
   align-items: stretch;
 }
@@ -429,7 +429,7 @@ kbd {
 
 .stage-3d-viewport {
   position: relative;
-  height: 390px;
+  height: 360px;
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid #1e3346;
@@ -573,13 +573,15 @@ kbd {
 .stage-3d-side {
   border-radius: 12px;
   overflow: hidden;
-  border: 1px solid #24314a;
-  background: rgba(10, 16, 30, 0.86);
+  border: 1px solid #2b3c58;
+  background: rgba(10, 16, 30, 0.9);
   display: flex; align-items: center; justify-content: center;
-  padding: 6px;
+  padding: 0;
+  height: 360px;
 }
 .stage-3d-side[hidden] { display: none; }
-.stage-3d-side-svg { width: 100%; height: auto; display: block; }
+.stage-3d-side-svg { width: 100%; height: 100%; display: block; }
+.stage-3d-side-svg > rect:first-child { fill: transparent; stroke: none; }
 .node-glow { transition: filter 0.25s ease, stroke 0.25s ease, stroke-width 0.25s ease; }
 .link-path { transition: stroke 0.25s ease, stroke-width 0.25s ease, opacity 0.25s ease; }
 .topo-node { transition: opacity 0.25s ease; }
@@ -1496,7 +1498,8 @@ kbd {
 @media (max-width: 1120px) {
   .stage-3d-wrap { grid-template-columns: 1fr; }
   .stage-3d-viewport { height: 320px; }
-  .stage-3d-side-svg { max-width: 440px; margin: 0 auto; }
+  .stage-3d-side { height: auto; }
+  .stage-3d-side-svg { width: 100%; height: auto; max-width: 640px; margin: 0 auto; }
 }
 
 @media (max-width: 960px) {
