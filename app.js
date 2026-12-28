@@ -304,10 +304,10 @@
       if (proto.topology === "4node") {
         const isUdp = proto.transportMode === "udp";
         const nodes = [
-          { id: "0", label: "Client", sub: isUdp ? "192.168.1.42:54321" : "192.168.1.42:51234", kind: "laptop", color: "#38bdf8", x: -4.8, z: 0.45 },
-          { id: "1", label: "Router (NAT)", sub: "203.0.113.5", kind: "router", color: "#fbbf24", x: -1.6, z: -0.35 },
-          { id: "2", label: "Internet", sub: "Transit ASNs", kind: "cloud", color: "#818cf8", x: 1.6, z: 0.35 },
-          { id: "3", label: isUdp ? "UDP Server" : "HTTPS Server", sub: isUdp ? "93.184.216.34:5000" : "93.184.216.34:443", kind: "server", color: "#34d399", x: 4.8, z: -0.45 }
+          { id: "0", label: "Client", sub: isUdp ? "192.168.1.42:54321" : "192.168.1.42:51234", kind: "laptop", color: "#38bdf8", x: -5.4, z: 0.7 },
+          { id: "1", label: "Router (NAT)", sub: "203.0.113.5", kind: "router", color: "#fbbf24", x: -1.8, z: -0.7 },
+          { id: "2", label: "Internet", sub: "Transit ASNs", kind: "cloud", color: "#818cf8", x: 1.8, z: 0.7 },
+          { id: "3", label: isUdp ? "UDP Server" : "HTTPS Server", sub: isUdp ? "93.184.216.34:5000" : "93.184.216.34:443", kind: "server", color: "#34d399", x: 5.4, z: -0.7 }
         ];
         const edges = [{ u: "0", v: "1" }, { u: "1", v: "2" }, { u: "2", v: "3" }];
         const nodeBadges = {};
@@ -321,11 +321,11 @@
       if (proto.topology === "dns") {
         const isIter = proto.dnsMode === "iterated";
         const nodes = [
-          { id: "0", label: "Host", sub: "128.122.10.25", kind: "laptop", color: "#38bdf8", x: -5.0, z: 0.4 },
+          { id: "0", label: "Host", sub: "128.122.10.25", kind: "laptop", color: "#38bdf8", x: -5.6, z: 0.4 },
           { id: "1", label: "Local DNS", sub: "128.122.1.53", kind: "server", color: "#fb7185", x: -1.6, z: 0.4 },
-          { id: "2", label: "Root DNS", sub: "198.41.0.4", kind: "server", color: "#f59e0b", x: 2.2, z: -2.2 },
-          { id: "3", label: ".edu TLD DNS", sub: "192.5.6.30", kind: "server", color: "#c084fc", x: 4.4, z: 0.2 },
-          { id: "4", label: "Auth DNS", sub: "128.119.240.1", kind: "server", color: "#34d399", x: 2.2, z: 2.5 }
+          { id: "2", label: "Root DNS", sub: "198.41.0.4", kind: "server", color: "#f59e0b", x: 2.6, z: -2.5 },
+          { id: "3", label: ".edu TLD DNS", sub: "192.5.6.30", kind: "server", color: "#c084fc", x: 5.4, z: 0.2 },
+          { id: "4", label: "Auth DNS", sub: "128.119.240.1", kind: "server", color: "#34d399", x: 2.6, z: 2.7 }
         ];
         const edges = isIter
           ? [{ u: "0", v: "1" }, { u: "1", v: "2" }, { u: "1", v: "3" }, { u: "1", v: "4" }]
@@ -342,12 +342,12 @@
         const dimSet = new Set(proto.dimmedNodes || []);
         const isExp = proto.cacheMode === "explicit";
         const nodes = [
-          { id: "0", label: "Client", sub: "192.168.1.42", kind: "laptop", color: "#38bdf8", x: -5.2, z: -0.2, dimmed: dimSet.has(0) },
-          { id: "1", label: "Local Cache", sub: isExp ? "192.168.1.10:8080" : "192.168.1.10 (Proxy)", kind: "server", color: "#2dd4bf", x: -2.4, z: -0.4, dimmed: dimSet.has(1) },
-          { id: "2", label: "Local DNS", sub: "192.168.1.53", kind: "server", color: "#fb7185", x: -2.6, z: 2.3, dimmed: dimSet.has(2) },
-          { id: "3", label: "Router (NAT)", sub: "203.0.113.5", kind: "router", color: "#f59e0b", x: 0.4, z: -0.2, dimmed: dimSet.has(3) },
-          { id: "4", label: "Internet", sub: "Transit ASNs", kind: "cloud", color: "#818cf8", x: 2.9, z: 0.2, dimmed: dimSet.has(4) },
-          { id: "5", label: "Origin", sub: "93.184.216.34:80", kind: "server", color: "#fbbf24", x: 5.3, z: -0.3, dimmed: dimSet.has(5) }
+          { id: "0", label: "Client", sub: "192.168.1.42", kind: "laptop", color: "#38bdf8", x: -6.4, z: 0.9, dimmed: dimSet.has(0) },
+          { id: "1", label: "Local Cache", sub: isExp ? "192.168.1.10:8080" : "192.168.1.10", kind: "server", color: "#2dd4bf", x: -3.2, z: -1.3, dimmed: dimSet.has(1) },
+          { id: "2", label: "Local DNS", sub: "192.168.1.53", kind: "server", color: "#fb7185", x: -3.4, z: 2.8, dimmed: dimSet.has(2) },
+          { id: "3", label: "Router (NAT)", sub: "203.0.113.5", kind: "router", color: "#f59e0b", x: 0.0, z: 0.9, dimmed: dimSet.has(3) },
+          { id: "4", label: "Internet", sub: "Transit ASNs", kind: "cloud", color: "#818cf8", x: 3.2, z: -1.3, dimmed: dimSet.has(4) },
+          { id: "5", label: "Origin", sub: "93.184.216.34:80", kind: "server", color: "#fbbf24", x: 6.4, z: 0.9, dimmed: dimSet.has(5) }
         ];
         const edges = [
           { u: "0", v: "1" },
@@ -371,8 +371,8 @@
           sub: n.role,
           kind: infer3DKind(n.id, n.role, n.isSwitch),
           color: n.color,
-          x: Number(((n.x - 365) / 58).toFixed(2)),
-          z: Number(((n.y - 132) / 34).toFixed(2))
+          x: Number(((n.x - 365) / 50).toFixed(2)),
+          z: Number(((n.y - 132) / 28).toFixed(2))
         }));
         const edges = data.edges.map(e => ({ u: e.u, v: e.v }));
         const routeNodeIds = computeBfsPath(nodes, edges, st.from, st.to);
@@ -424,8 +424,14 @@
       if (el.viewModeSeg) el.viewModeSeg.hidden = !can3D;
       if (el.btnView3d) el.btnView3d.classList.toggle("active", use3D);
       if (el.btnView2d) el.btnView2d.classList.toggle("active", !use3D);
-      if (el.stage3dWrap) el.stage3dWrap.hidden = !use3D;
-      if (el.networkSvg) el.networkSvg.hidden = use3D;
+      if (el.stage3dWrap) {
+        el.stage3dWrap.hidden = !use3D;
+        el.stage3dWrap.style.display = use3D ? "" : "none";
+      }
+      // Note: SVGSVGElement does not map .hidden -> [hidden] attribute in Safari, so set display explicitly!
+      if (el.networkSvg) {
+        el.networkSvg.style.display = use3D ? "none" : "block";
+      }
     }
 
     function setViewMode(mode, persist = true) {
@@ -460,12 +466,17 @@
       const inst = ensureStage3DInstance();
       if (!inst) return;
       const desc = build3DSceneDescriptor(proto, hop);
+      const prevFull = el.stage3dWrap.classList.contains("full-width");
       el.stage3dWrap.classList.toggle("full-width", !desc.hasSidePanel);
       el.stage3dSide.hidden = !desc.hasSidePanel;
+      el.stage3dSide.style.display = desc.hasSidePanel ? "" : "none";
       if (desc.hasSidePanel && el.rtRightPanel && el.stage3dSideSvg) {
         el.stage3dSideSvg.innerHTML = el.rtRightPanel.innerHTML.replace(/\sid="[^"]+"/g, "");
       }
       inst.render(desc);
+      if (prevFull !== !desc.hasSidePanel) {
+        requestAnimationFrame(() => inst.resize());
+      }
     }
 
     function getMobileNodePositions(nodes, modeKey) {

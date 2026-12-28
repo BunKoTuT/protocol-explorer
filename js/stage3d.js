@@ -67,8 +67,8 @@
     let activeRouteKey = "";
     let packetPillEl = null;
 
-    // Spherical camera state (smooth damped orbit)
-    const camDefault = { theta: 0.0, phi: 0.96, radius: 13.6, targetX: 0, targetZ: 0.2 };
+    // Spherical camera state (smooth damped orbit; slightly steeper phi so staggered rows separate cleanly!)
+    const camDefault = { theta: 0.0, phi: 0.86, radius: 14.2, targetX: 0, targetZ: 0.35 };
     const camTarget = { ...camDefault };
     const camCur    = { ...camDefault };
     let isDragging = false;
@@ -434,17 +434,23 @@
       currentSceneKey = desc.sceneKey;
       const byId = {};
 
-      // Fit camera distance gently to topology span
+      // Fit camera distance gently to topology span (accounting for aspect ratio so wide 6-node graphs fit cleanly!)
       const xs = desc.nodes.map(n => n.x);
       const zs = desc.nodes.map(n => n.z);
       const spanX = Math.max(4, Math.max(...xs) - Math.min(...xs));
       const spanZ = Math.max(2, Math.max(...zs) - Math.min(...zs));
       const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
       const cz = (Math.max(...zs) + Math.min(...zs)) / 2;
+      const aspect = Math.max(1.2, (viewportEl.clientWidth || 800) / Math.max(240, viewportEl.clientHeight || 380));
+      const vFovRad = (camera.fov * Math.PI) / 180;
+      const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * aspect);
+      const distForX = ((spanX + 3.2) / 2) / Math.tan(hFovRad / 2);
+      const distForZ = ((spanZ + 4.4) / 2) / Math.tan(vFovRad / 2);
       camDefault.targetX = cx;
-      camDefault.targetZ = cz + 0.15;
-      camDefault.radius = Math.max(10.5, Math.min(16.8, spanX * 1.18 + spanZ * 0.55 + 2.8));
+      camDefault.targetZ = cz + 0.3;
+      camDefault.radius = Math.max(10.5, Math.min(20.5, Math.max(distForX, distForZ) * 1.06));
       Object.assign(camTarget, camDefault);
+      Object.assign(camCur, camDefault);
 
       // 1. Build 3D Device Nodes + Ground Halo Rings + Crisp HTML Labels
       desc.nodes.forEach(n => {
@@ -617,8 +623,8 @@
         const dropAt = desc.dropAt || 0.55;
         const tRaw = desc.dropped ? Math.min(desc.progress, dropAt) : desc.corrupted ? Math.min(desc.progress, 0.9) : desc.progress;
         const t = desc.dropped
-          ? Math.min(0.12 + desc.progress * Math.max(0.05, dropAt - 0.12), dropAt)
-          : 0.14 + tRaw * 0.72;
+          ? Math.min(0.16 + desc.progress * Math.max(0.05, dropAt - 0.16), dropAt)
+          : 0.22 + tRaw * 0.56;
         const pt = activeRouteCurve.getPoint(Math.max(0, Math.min(1, t)));
         packetGroup.position.set(pt.x, pt.y + 0.12, pt.z);
         packetGroup.visible = true;
@@ -668,13 +674,13 @@
           n.el.style.display = "none";
           return;
         }
-        const anchor = new THREE.Vector3(n.pos.x, -0.05, n.pos.z + 0.92);
+        const anchor = new THREE.Vector3(n.pos.x, -0.04, n.pos.z + 0.96);
         const scr = projectToViewport(anchor, w, h);
         if (!scr.visible) {
           n.el.style.display = "none";
         } else {
           n.el.style.display = "flex";
-          n.el.style.transform = `translate(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px) translate(-50%, -18%)`;
+          n.el.style.transform = `translate(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px) translate(-50%, 0%)`;
         }
       });
 
@@ -699,6 +705,10 @@
         if (destroyed) return;
         rafId = requestAnimationFrame(frame);
         if (viewportEl.offsetParent === null) return;
+        const cw = viewportEl.clientWidth, ch = viewportEl.clientHeight;
+        if (cw > 40 && ch > 40 && (Math.abs(cw - renderer.domElement.width / renderer.getPixelRatio()) > 4 || Math.abs(ch - renderer.domElement.height / renderer.getPixelRatio()) > 4)) {
+          resize();
+        }
 
         // Smooth camera damping
         const ease = 0.14;
