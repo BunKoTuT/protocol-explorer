@@ -501,7 +501,7 @@
           "Host C":    { x: 294, y: 252 }
         },
         "dhcp": {
-          "New Host":    { x: 195, y: 70 },
+          "New Client":  { x: 195, y: 70 },
           "L2 Switch":   { x: 195, y: 164 },
           "DHCP Server": { x: 195, y: 262 }
         },
@@ -1584,7 +1584,7 @@
         ring.setAttribute("filter", isActive ? "url(#glow-active)" : "");
       }
 
-      // 3. Move traveling packet pill (collision-free placement so it NEVER hides any node!)
+      // 3. Move traveling packet pill (collision-free & tightly anchored to the link!)
       const totalLen = activePath.getTotalLength();
       const dropAt = hop.dropAt || 0.55;
       const rawTravelP = hop.dropped ? Math.min(state.progress, dropAt) : hop.corrupted ? Math.min(state.progress, 0.9) : state.progress;
@@ -1595,17 +1595,22 @@
         travelP = hop.dropped
           ? Math.min(minT * 0.5 + state.progress * Math.max(0.05, dropAt - minT * 0.5), dropAt)
           : minT + rawTravelP * (maxT - minT);
+      } else if (!hop.dropped && !hop.corrupted) {
+        travelP = 0.08 + rawTravelP * 0.84;
       }
       const pt = activePath.getPointAtLength(totalLen * travelP);
       el.packetSprite.setAttribute("transform", `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})`);
       el.packetPillBg.setAttribute("fill", hop.phaseColor);
       el.packetPillText.textContent = hop.pillText;
-      const pillW = Math.max(76, hop.pillText.length * 6.9 + 20);
-      const pillH = 26;
+      const pillW = Math.max(72, hop.pillText.length * 6.4 + 18);
+      const pillH = 22;
       el.packetPillBg.setAttribute("x", (-pillW / 2).toFixed(1));
       el.packetPillBg.setAttribute("width", pillW.toFixed(1));
       el.packetPillBg.setAttribute("y", (-pillH / 2).toFixed(1));
       el.packetPillBg.setAttribute("height", pillH);
+      el.packetPillBg.setAttribute("rx", "11");
+      el.packetPillText.setAttribute("font-size", "9.8");
+      el.packetPillText.setAttribute("y", "3.5");
 
       if (isDynamicRoute) {
         const mobile = isMobileStage();
@@ -1613,12 +1618,9 @@
           ? { minX: 14, maxX: 376, minY: 36, maxY: 304 }
           : { minX: 20, maxX: 724, minY: 38, maxY: 236 };
         const boxes = state.activeStageNodes || [];
-        const candidates = [
-          [0, -24], [0, 24], [0, 0],
-          [38, -24], [-38, -24], [38, 24], [-38, 24],
-          [0, -40], [0, 40]
-        ];
-        let best = { dx: 0, dy: -24, score: Infinity };
+        // Keep pill vertically centered on the packet dot (above, below, or on-line) so it never drifts sideways off the orb!
+        const candidates = [[0, -21], [0, 21], [0, 0], [0, -34], [0, 34]];
+        let best = { dx: 0, dy: -21, score: Infinity };
         for (const [cdx, cdy] of candidates) {
           const cx = Math.max(bounds.minX + pillW / 2, Math.min(bounds.maxX - pillW / 2, pt.x + cdx));
           const cy = Math.max(bounds.minY + pillH / 2, Math.min(bounds.maxY - pillH / 2, pt.y + cdy));
@@ -1636,7 +1638,7 @@
         }
         el.packetAnchorDot.setAttribute("fill", hop.phaseColor);
         el.packetAnchorDot.style.display = "block";
-        const showStem = Math.hypot(best.dx, best.dy) > 15;
+        const showStem = Math.hypot(best.dx, best.dy) > 13;
         el.packetStem.style.display = showStem ? "block" : "none";
         if (showStem) {
           el.packetStem.setAttribute("x1", "0");

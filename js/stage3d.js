@@ -416,17 +416,22 @@
     }
 
     function makeCableCurve(pA, pB, idx) {
-      const mid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
       const dir = new THREE.Vector3().subVectors(pB, pA);
-      const perp = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
-      const sway = (idx % 2 === 0 ? 1 : -1) * Math.min(0.45, dir.length() * 0.11);
-      const c1 = new THREE.Vector3().lerpVectors(pA, pB, 0.33).addScaledVector(perp, sway * 0.8);
-      const c2 = new THREE.Vector3().lerpVectors(pA, pB, 0.67).addScaledVector(perp, -sway * 0.45);
-      c1.y = 0.06;
-      c2.y = 0.06;
-      const sA = new THREE.Vector3(pA.x, 0.08, pA.z);
-      const sB = new THREE.Vector3(pB.x, 0.08, pB.z);
-      return new THREE.CatmullRomCurve3([sA, c1, mid.setY(0.06), c2, sB]);
+      const len = dir.length();
+      const unit = len > 0.001 ? dir.clone().divideScalar(len) : new THREE.Vector3(1, 0, 0);
+      // Plug cable cleanly into the outer rim of each 3D hardware chassis instead of piercing the keyboard/center
+      const inset = Math.min(0.56, len * 0.24);
+      const sA = new THREE.Vector3(pA.x + unit.x * inset, 0.06, pA.z + unit.z * inset);
+      const sB = new THREE.Vector3(pB.x - unit.x * inset, 0.06, pB.z - unit.z * inset);
+      const mid = new THREE.Vector3().addVectors(sA, sB).multiplyScalar(0.5);
+      const perp = new THREE.Vector3(-unit.z, 0, unit.x);
+      const sway = (idx % 2 === 0 ? 1 : -1) * Math.min(0.38, len * 0.09);
+      const c1 = new THREE.Vector3().lerpVectors(sA, sB, 0.33).addScaledVector(perp, sway * 0.8);
+      const c2 = new THREE.Vector3().lerpVectors(sA, sB, 0.67).addScaledVector(perp, -sway * 0.45);
+      c1.y = 0.055;
+      mid.y = 0.055;
+      c2.y = 0.055;
+      return new THREE.CatmullRomCurve3([sA, c1, mid, c2, sB]);
     }
 
     function rebuildTopology(desc) {
@@ -434,21 +439,21 @@
       currentSceneKey = desc.sceneKey;
       const byId = {};
 
-      // Fit camera distance gently to topology span (accounting for aspect ratio so wide 6-node graphs fit cleanly!)
+      // Fit camera distance generously so front-row nodes AND their full label cards never clip at the bottom edge!
       const xs = desc.nodes.map(n => n.x);
       const zs = desc.nodes.map(n => n.z);
       const spanX = Math.max(4, Math.max(...xs) - Math.min(...xs));
       const spanZ = Math.max(2, Math.max(...zs) - Math.min(...zs));
       const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
       const cz = (Math.max(...zs) + Math.min(...zs)) / 2;
-      const aspect = Math.max(1.2, (viewportEl.clientWidth || 800) / Math.max(240, viewportEl.clientHeight || 380));
+      const aspect = Math.max(1.2, (viewportEl.clientWidth || 800) / Math.max(240, viewportEl.clientHeight || 390));
       const vFovRad = (camera.fov * Math.PI) / 180;
       const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * aspect);
-      const distForX = ((spanX + 3.2) / 2) / Math.tan(hFovRad / 2);
-      const distForZ = ((spanZ + 4.4) / 2) / Math.tan(vFovRad / 2);
+      const distForX = ((spanX + 4.2) / 2) / Math.tan(hFovRad / 2);
+      const distForZ = ((spanZ + 6.8) / 2) / Math.tan(vFovRad / 2);
       camDefault.targetX = cx;
-      camDefault.targetZ = cz + 0.3;
-      camDefault.radius = Math.max(10.5, Math.min(20.5, Math.max(distForX, distForZ) * 1.06));
+      camDefault.targetZ = cz + 0.78;
+      camDefault.radius = Math.max(11.8, Math.min(22.5, Math.max(distForX, distForZ) * 1.1));
       Object.assign(camTarget, camDefault);
       Object.assign(camCur, camDefault);
 
@@ -674,26 +679,30 @@
           n.el.style.display = "none";
           return;
         }
-        const anchor = new THREE.Vector3(n.pos.x, -0.04, n.pos.z + 0.96);
+        const anchor = new THREE.Vector3(n.pos.x, -0.02, n.pos.z + 0.92);
         const scr = projectToViewport(anchor, w, h);
         if (!scr.visible) {
           n.el.style.display = "none";
         } else {
           n.el.style.display = "flex";
-          n.el.style.transform = `translate(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px) translate(-50%, 0%)`;
+          const lw = n.el.offsetWidth || 110;
+          const lh = n.el.offsetHeight || 42;
+          const cx = Math.max(lw / 2 + 8, Math.min(w - lw / 2 - 8, scr.x));
+          const cy = Math.max(50, Math.min(h - lh - 10, scr.y));
+          n.el.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translate(-50%, 0%)`;
         }
       });
 
       if (packetPillEl && !packetPillEl.hidden) {
         const srcPos = dropGroup.visible ? dropGroup.position : packetGroup.position;
-        const anchor = new THREE.Vector3(srcPos.x, srcPos.y + 0.58, srcPos.z);
+        const anchor = new THREE.Vector3(srcPos.x, srcPos.y + 0.34, srcPos.z);
         const scr = projectToViewport(anchor, w, h);
         if (!scr.visible) {
           packetPillEl.style.display = "none";
         } else {
-          const pad = 64;
-          const cx = Math.max(pad, Math.min(w - pad, scr.x));
-          const cy = Math.max(46, Math.min(h - 24, scr.y));
+          const pw = packetPillEl.offsetWidth || 120;
+          const cx = Math.max(pw / 2 + 10, Math.min(w - pw / 2 - 10, scr.x));
+          const cy = Math.max(52, Math.min(h - 24, scr.y));
           packetPillEl.style.display = "inline-flex";
           packetPillEl.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translate(-50%, -100%)`;
         }
