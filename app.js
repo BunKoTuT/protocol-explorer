@@ -20,7 +20,19 @@
     /* =========================================================================
        3. CENTRAL DETERMINISTIC STATE STORE
        ========================================================================= */
-    const HOP_DURATION_MS = 1450;
+    const HOP_DURATION_MS = 2200;
+    const TRAVEL_END = 0.86; // Packet completes 100% arrival at 86%, then briefly settles at destination before advancing
+
+    function getHopDurationMs(proto, hop) {
+      if (!proto || !hop) return HOP_DURATION_MS;
+      let segCount = 1;
+      if (proto.topology === "l2-lan" && proto.l2Data && hop.l2Step) {
+        const path = computeBfsPath(proto.l2Data.nodes, proto.l2Data.edges, hop.l2Step.from, hop.l2Step.to);
+        segCount = Math.max(1, path.length - 1);
+      }
+      // Keep per-link speed consistent on multi-hop flights (e.g. URL Journey 3-link or Traceroute 4-link)
+      return HOP_DURATION_MS * (1 + (segCount - 1) * 0.42);
+    }
 
     const state = {
       protocolId: "url-journey",
@@ -1593,19 +1605,28 @@
         ring.setAttribute("filter", isActive ? "url(#glow-active)" : "");
       }
 
-      // 3. Move traveling packet pill (collision-free & tightly anchored to the link!)
+      // 3. Move traveling packet pill (arrives cleanly at destination border with brief arrival dwell!)
       const totalLen = activePath.getTotalLength();
       const dropAt = hop.dropAt || 0.55;
-      const rawTravelP = hop.dropped ? Math.min(state.progress, dropAt) : hop.corrupted ? Math.min(state.progress, 0.9) : state.progress;
+      const arriveNorm = Math.max(0, Math.min(1, state.progress / TRAVEL_END));
+      const easedArrive = arriveNorm * arriveNorm * (3 - 2 * arriveNorm);
+      const rawTravelP = hop.dropped
+        ? Math.min(state.progress / TRAVEL_END, dropAt)
+        : hop.corrupted
+        ? Math.min(easedArrive, 0.92)
+        : easedArrive;
       let travelP = rawTravelP;
       if (isDynamicRoute && totalLen > 1) {
-        const minT = Math.min(0.46, 68 / totalLen);
-        const maxT = Math.max(0.54, 1 - 68 / totalLen);
+        const edgeInset = proto.topology === "l3-routing"
+          ? (proto.rtMode === "bgp" ? 28 : 24)
+          : 28;
+        const minT = Math.min(0.18, edgeInset / totalLen);
+        const maxT = Math.max(0.82, 1 - edgeInset / totalLen);
         travelP = hop.dropped
-          ? Math.min(minT * 0.5 + state.progress * Math.max(0.05, dropAt - minT * 0.5), dropAt)
+          ? Math.min(minT + (state.progress / TRAVEL_END) * Math.max(0.05, dropAt - minT), dropAt)
           : minT + rawTravelP * (maxT - minT);
       } else if (!hop.dropped && !hop.corrupted) {
-        travelP = 0.08 + rawTravelP * 0.84;
+        travelP = 0.02 + rawTravelP * 0.96;
       }
       const pt = activePath.getPointAtLength(totalLen * travelP);
       el.packetSprite.setAttribute("transform", `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})`);
@@ -1663,14 +1684,14 @@
         el.packetPillGroup.setAttribute("transform", "");
       }
 
-      if (hop.dropped && state.progress >= Math.max(0.18, dropAt - 0.03)) {
+      if (hop.dropped && arriveNorm >= Math.max(0.18, dropAt - 0.03)) {
         const dropPt = activePath.getPointAtLength(totalLen * dropAt);
         el.dropMarker.setAttribute("transform", `translate(${dropPt.x.toFixed(2)}, ${dropPt.y.toFixed(2)})`);
         el.dropMarkerText.textContent = hop.dropReason || "DROPPED (LOST)";
         el.dropMarker.style.display = "block";
         el.packetSprite.style.opacity = "0.28";
-      } else if (hop.corrupted && state.progress >= 0.85) {
-        const failPt = activePath.getPointAtLength(totalLen * 0.9);
+      } else if (hop.corrupted && arriveNorm >= 0.85) {
+        const failPt = activePath.getPointAtLength(totalLen * 0.92);
         el.dropMarker.setAttribute("transform", `translate(${failPt.x.toFixed(2)}, ${failPt.y.toFixed(2)})`);
         el.dropMarkerText.textContent = "CHECKSUM FAIL";
         el.dropMarker.style.display = "block";
@@ -2336,9 +2357,11 @@
     let lastTimestamp = null;
     function tick(timestamp) {
       if (lastTimestamp !== null && state.isPlaying) {
-        const hops = getHops();
-        const deltaMs = timestamp - lastTimestamp;
-        state.progress += (deltaMs / HOP_DURATION_MS) * state.speed;
+        const proto = getProto();
+        const hops = proto.hops;
+        const deltaMs = Math.min(60, Math.max(0, timestamp - lastTimestamp));
+        const hopDur = getHopDurationMs(proto, hops[state.hopIndex]);
+        state.progress += (deltaMs / hopDur) * state.speed;
 
         if (state.progress >= 1) {
           if (state.hopIndex < hops.length - 1) {
@@ -2347,6 +2370,7 @@
             state.selectedHopIndex = state.hopIndex;
             state.lockedRange = null;
             state.flippedBytes = {};
+            state.hexExpanded = false;
             renderInspector();
             autoScrollActiveItems();
           } else {

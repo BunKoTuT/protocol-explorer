@@ -680,12 +680,15 @@
       });
 
       // 3. Compute Hop-by-Hop Parabolic Arc Position & Progressive Cable Beam
+      // Map flight across 0..0.86 so packet reaches 100% arrival & briefly settles before advancing
+      const TRAVEL_END = 0.86;
       const segCount = routeSegments.length;
       const dropAt = desc.dropAt || 0.55;
-      const rawP = desc.dropped ? Math.min(desc.progress, dropAt) : desc.corrupted ? Math.min(desc.progress, 0.9) : desc.progress;
+      const travelNorm = Math.max(0, Math.min(1, desc.progress / TRAVEL_END));
+      const rawP = desc.dropped ? Math.min(travelNorm, dropAt) : desc.corrupted ? Math.min(travelNorm, 0.92) : travelNorm;
       const clampedP = Math.max(0, Math.min(1, rawP));
-      const isDroppedNow = desc.dropped && desc.progress >= Math.max(0.18, dropAt - 0.03);
-      const isCorruptNow = desc.corrupted && desc.progress >= 0.85;
+      const isDroppedNow = desc.dropped && travelNorm >= Math.max(0.18, dropAt - 0.03);
+      const isCorruptNow = desc.corrupted && travelNorm >= 0.85;
 
       let activeNodeIdA = routeIds[0];
       let activeNodeIdB = routeIds[routeIds.length - 1];
