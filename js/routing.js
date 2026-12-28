@@ -212,8 +212,8 @@
     const poisoned = !!(cfg && cfg.poisonedReverse);
     const nodes = [
       { id: "x", x: 135, y: 150, ip: [10, 1, 0, 1] },
-      { id: "y", x: 375, y: 76,  ip: [10, 1, 0, 2] },
-      { id: "z", x: 605, y: 188, ip: [10, 1, 0, 3] }
+      { id: "y", x: 375, y: 74,  ip: [10, 1, 0, 2] },
+      { id: "z", x: 605, y: 164, ip: [10, 1, 0, 3] }
     ];
 
     const INF = 16; // Used for display when poisoned; numeric infinity for comparison
@@ -366,11 +366,11 @@
     const policy = (cfg && cfg.policy === "localpref") ? "localpref" : "shortest";
     const prefix = "198.51.100.0/24";
     const nodes = [
-      { id: "AS1", x: 115, y: 150, ip: [198, 51, 1, 1] },
-      { id: "AS2", x: 350, y: 76,  ip: [198, 51, 2, 1] },
-      { id: "AS3", x: 350, y: 220, ip: [198, 51, 3, 1] },
-      { id: "AS5", x: 520, y: 76,  ip: [198, 51, 5, 1] },
-      { id: "AS4", x: 635, y: 150, ip: [198, 51, 100, 1] }
+      { id: "AS1", x: 115, y: 142, ip: [198, 51, 1, 1] },
+      { id: "AS2", x: 350, y: 74,  ip: [198, 51, 2, 1] },
+      { id: "AS3", x: 350, y: 200, ip: [198, 51, 3, 1] },
+      { id: "AS5", x: 520, y: 74,  ip: [198, 51, 5, 1] },
+      { id: "AS4", x: 635, y: 142, ip: [198, 51, 100, 1] }
     ];
     const edges = [
       { u: "AS1", v: "AS2", w: "eBGP" },

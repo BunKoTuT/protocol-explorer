@@ -613,7 +613,7 @@
       const byId = Object.fromEntries(dispNodes.map(n => [n.id, n]));
       const bannerX = mobile ? 18 : 26;
       const bannerY = mobile ? 309 : 240;
-      const bannerW = mobile ? 354 : 476;
+      const bannerW = mobile ? 354 : 692;
       const bannerCx = bannerX + bannerW / 2;
 
       // Find exact multi-hop topology path from st.from -> st.to via BFS over data.edges
@@ -1041,11 +1041,11 @@
         }).join("");
 
         el.rtExtra.innerHTML = st.loopWarn
-          ? `<rect x="${mobile ? 18 : 28}" y="${mobile ? 309 : 232}" width="${mobile ? 354 : 380}" height="24" rx="6" fill="rgba(244,63,94,0.18)" stroke="#f43f5e" stroke-width="1.2" />
-             <text x="${mobile ? 195 : 218}" y="${mobile ? 324.5 : 248}" text-anchor="middle" fill="#fda4af" font-size="9.6" font-weight="800" font-family="monospace">⚠ ROUTING LOOP: y → z → y (COUNTING TO INFINITY!)</text>`
+          ? `<rect x="${mobile ? 18 : 26}" y="${mobile ? 309 : 238}" width="${mobile ? 354 : 692}" height="24" rx="6" fill="rgba(244,63,94,0.18)" stroke="#f43f5e" stroke-width="1.2" />
+             <text x="${mobile ? 195 : 372}" y="${mobile ? 324.5 : 254}" text-anchor="middle" fill="#fda4af" font-size="9.6" font-weight="800" font-family="monospace">⚠ ROUTING LOOP: y → z → y (COUNTING TO INFINITY!)</text>`
           : data.poisoned
-          ? `<rect x="${mobile ? 18 : 28}" y="${mobile ? 309 : 232}" width="${mobile ? 354 : 360}" height="24" rx="6" fill="rgba(192,132,252,0.16)" stroke="#c084fc" stroke-width="1.2" />
-             <text x="${mobile ? 195 : 208}" y="${mobile ? 324.5 : 248}" text-anchor="middle" fill="#e9d5ff" font-size="9.6" font-weight="800" font-family="monospace">✓ POISONED REVERSE: ADVERTISE ∞ BACK TO NEXT HOP</text>`
+          ? `<rect x="${mobile ? 18 : 26}" y="${mobile ? 309 : 238}" width="${mobile ? 354 : 692}" height="24" rx="6" fill="rgba(192,132,252,0.16)" stroke="#c084fc" stroke-width="1.2" />
+             <text x="${mobile ? 195 : 372}" y="${mobile ? 324.5 : 254}" text-anchor="middle" fill="#e9d5ff" font-size="9.6" font-weight="800" font-family="monospace">✓ POISONED REVERSE: ADVERTISE ∞ BACK TO NEXT HOP</text>`
           : "";
 
         // Right Panel: Distance Vector Table for all 3 routers
@@ -1120,8 +1120,8 @@
         }).join("");
 
         el.rtExtra.innerHTML = `
-          <rect x="${mobile ? 99 : 524}" y="${mobile ? 310 : 230}" width="192" height="22" rx="6" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1" />
-          <text x="${mobile ? 195 : 620}" y="${mobile ? 324.5 : 245}" text-anchor="middle" fill="#a7f3d0" font-size="9.5" font-weight="700" font-family="monospace">NLRI: ${data.prefix}</text>
+          <rect x="${mobile ? 18 : 26}" y="${mobile ? 309 : 238}" width="${mobile ? 354 : 692}" height="22" rx="6" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1" />
+          <text x="${mobile ? 195 : 372}" y="${mobile ? 323.5 : 252.5}" text-anchor="middle" fill="#a7f3d0" font-size="9.5" font-weight="700" font-family="monospace">BGP NLRI PREFIX: ${data.prefix} · ACTIVE POLICY: ${data.policy === "localpref" ? "HIGH LOCAL-PREF (PREFER AS2)" : "SHORTEST AS-PATH (PREFER AS3)"}</text>
         `;
 
         // Right Panel: AS1 BGP RIB Table
